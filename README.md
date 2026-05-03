@@ -74,7 +74,49 @@ The full demo URL to share with the Captain is the Amplify URL.
 
 ## Demo Script
 
-(Filled in during Phase H.)
+A 3-minute walkthrough hitting each persona. Pre-flight: app deployed at `https://main.<amplify-id>.amplifyapp.com`, three demo logins ready.
+
+### Officer (45s) — "What's happening on my beat right now"
+
+1. Sign in as `ofc.okafor` / `demo` → lands on `/officer`.
+2. Show the **omnibar** at top — type `Hollander` and click the first result. EntityDetailModal pops with Damian Hollander's risk profile (2 active warrants, threat L3).
+3. Scroll to the **beat map** — point out the FLOCK markers (fuchsia = warrant hits, red = stolen). Toggle the FLOCK layer button to show it's live.
+4. Highlight the **live feed** — auto-polls `/api/activity/recent` every 30s; shows cross-system events (arrests, citations, FLOCK hits) with kind/source tags.
+5. Highlight the **right rail** — Briefing card, Hot Plates (real warrant/stolen hits in last 7 days), 10-codes lookup.
+
+### Analyst (60s) — "Build the picture across systems"
+
+1. Sign out (top-right). Sign in as `a.chu` / `demo` → lands on `/analyst`.
+2. Show the **filter rail** — date range / source checkboxes / charge dropdown. Run query (no-op in POC).
+3. Click an arrest in the **results table** → loads the **link graph** for that person.
+4. Show the graph — primary person node (filled violet), connected vehicles (sky-blue), citing officers, FLOCK scan nodes attached *to the vehicle, not the person* (point this out — "scanning happens on the plate, not the driver").
+5. Pan/zoom the graph. Click any node → modal with details. Click `?` → keyboard shortcut help.
+
+### Command (60s) — "What does this look like to leadership"
+
+1. Sign out. Sign in as `capt.diaz` / `demo` → lands on `/command`.
+2. **KPI row** — 30-day arrests/citations with deltas vs prior 30d, bodycam compliance %, hotlist count.
+3. **Bar chart** — daily arrests vs citations across last 30 days. Point out trends.
+4. **Donut chart** — top 5 violation types this period.
+5. **Hotlist map** — warrants + stolen hits over last 7 days, geocoded.
+6. **Officer leaderboard** — top 12 officers by combined arrest/citation count, with compliance % per officer.
+7. **Sticky right rail** — live feed auto-pushes every 4.2s. Watch one new item appear.
+
+### Hand-off line
+
+> "And by the way — here are the keys: <Amplify URL>. Three accounts, password `demo`. Take it for a spin."
+
+(Have the URL on a sticker / sticky note.)
+
+## What's next (post-demo cleanup)
+
+If the Captain greenlights this, near-term backlog:
+1. Replace the baked-in seeded SQLite with a real Postgres on RDS (App Runner can already point at it via `CPD_DB_PATH`).
+2. Wire actual ingestion adapters for Mark43 / Crossroads / FLOCK / Evidence.com (currently mocked).
+3. Replace HS256 JWT + bcrypt with the city's SSO (OIDC).
+4. Move auth to httpOnly cookies once frontend + backend share a domain (currently localStorage + Bearer header — fine for cross-origin POC).
+5. Per-persona row-level permissions on the API (currently auth gates the React app, not individual endpoints).
+6. Real bodycam evidence preview (currently a 📹 placeholder).
 
 ## Repo layout
 
