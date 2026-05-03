@@ -3,6 +3,7 @@ __pycache__/
 *.sqlite3
 *.db
 concord_pd_dummy_data.db
+!backend/data/concord_pd_dummy_data.db
 .worktrees/
 *:Zone.Identifier
 backend/.venv/
