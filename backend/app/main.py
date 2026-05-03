@@ -1,3 +1,6 @@
+import os
+from datetime import datetime, timezone
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from . import __version__
@@ -24,6 +27,15 @@ app.include_router(dashboard.router, prefix="/api", tags=["dashboard"])
 app.include_router(graph.router, prefix="/api", tags=["graph"])
 app.include_router(export.router, prefix="/api", tags=["export"])
 
+GIT_SHA = os.getenv("GIT_SHA", "dev")
+STARTED_AT = datetime.now(timezone.utc).isoformat()
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok", "version": __version__}
+
+
+@app.get("/api/version")
+def version():
+    return {"commit": GIT_SHA, "started": STARTED_AT}
