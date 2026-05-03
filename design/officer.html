@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Officer Dashboard · Concord PD Single Pane</title>
+<link rel="stylesheet" href="shared/brand.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+<style>
+  .officer-shell {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: var(--pad-lg);
+    display: flex; flex-direction: column;
+    gap: var(--pad-lg);
+  }
+
+  /* === Status strip — beat / shift / unit === */
+  .status-strip {
+    display: grid;
+    grid-template-columns: 1fr auto auto auto auto;
+    gap: 14px;
+    align-items: center;
+    padding: 12px 18px;
+    background: var(--bg-elev);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font-size: 12.5px;
+  }
+  .status-strip .me { display: flex; align-items: center; gap: 12px; }
+  .status-strip .av {
+    width: 36px; height: 36px; border-radius: 999px;
+    background: linear-gradient(135deg, var(--vc-violet), var(--vc-fuchsia));
+    color: #fff; font-weight: 700; display: grid; place-items: center;
+    font-size: 13px; letter-spacing: 0.04em;
+  }
+  .status-strip .me-text strong { font-size: 14px; }
+  .status-strip .me-text small { color: var(--ink-3); display: block; font-family: var(--mono); font-size: 11px; }
+  .status-strip .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; background: var(--bg-sunken); border: 1px solid var(--line);
+    border-radius: 999px; font-size: 12px;
+  }
+  .status-strip .pill .dot { width: 6px; height: 6px; }
+  .status-strip .toggle-shift {
+    background: var(--vc-green); color: #2a4d09; border: none;
+    padding: 6px 14px; font-weight: 600; font-size: 12px;
+    border-radius: 999px; cursor: pointer; letter-spacing: 0.04em;
+  }
+
+  /* === Omnibar hero (the focus) === */
+  .omni-hero {
+    background: linear-gradient(180deg, var(--bg-elev) 0%, var(--bg-sunken) 100%);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 28px 32px 22px;
+    position: relative;
+    overflow: hidden;
+  }
+  .omni-hero::before {
+    content: '';
+    position: absolute; right: -60px; top: -60px;
+    width: 320px; height: 320px;
+    background: radial-gradient(circle, rgba(76,180,231,0.08) 0%, transparent 60%);
+    pointer-events: none;
+  }
+  [data-theme="dark"] .omni-hero::before { background: radial-gradient(circle, rgba(76,180,231,0.18) 0%, transparent 60%); }
+  .omni-hero .eyebrow { margin-bottom: 12px; position: relative; }
+  .omni {
+    display: flex; align-items: center; gap: 14px;
+    background: var(--bg-elev);
+    border: 2px solid var(--primary);
+    border-radius: 12px;
+    padding: 14px 18px;
+    box-shadow: 0 4px 18px rgba(15,15,58,0.08);
+    position: relative;
+  }
+  .omni svg { flex-shrink: 0; }
+  .omni input {
+    flex: 1; border: none; outline: none; background: transparent;
+    font-size: 20px; color: var(--ink); font-family: var(--sans);
+  }
+  .omni input::placeholder { color: var(--ink-3); }
+  .omni .k-hint { color: var(--ink-3); font-size: 11px; }
+  .omni-scope {
+    display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap; position: relative;
+  }
+  .omni-scope .pill-btn {
+    font-size: 11px; padding: 5px 12px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--bg-sunken);
+    cursor: pointer; color: var(--ink-2);
+  }
+  .omni-scope .pill-btn.on { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
+  .omni-scope .pill-btn .ct { color: var(--ink-3); margin-left: 4px; font-family: var(--mono); }
+  .omni-scope .pill-btn.on .ct { color: rgba(255,255,255,0.65); }
+  .omni-results {
+    margin-top: 14px;
+    background: var(--bg-elev); border: 1px solid var(--line); border-radius: 10px;
+    overflow: hidden; position: relative;
+  }
+  .omni-row {
+    display: grid; grid-template-columns: 90px 1fr auto; gap: 14px;
+    align-items: center; padding: 11px 16px;
+    border-bottom: 1px solid var(--line); cursor: pointer;
+  }
+  .omni-row:last-child { border-bottom: none; }
+  .omni-row:hover, .omni-row.active { background: color-mix(in oklab, var(--secondary) 10%, transparent); }
+  .omni-row .type-badge {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    padding: 4px 8px; border-radius: 4px; text-align: center;
+  }
+  .type-person { background: color-mix(in oklab, var(--vc-violet) 18%, transparent); color: var(--vc-violet); }
+  .type-vehicle { background: color-mix(in oklab, var(--vc-sky) 22%, transparent); color: var(--vc-sky-deep); }
+  .type-citation { background: color-mix(in oklab, var(--vc-green) 30%, transparent); color: #4a7a1c; }
+  .type-arrest { background: color-mix(in oklab, var(--vc-fuchsia) 18%, transparent); color: var(--vc-fuchsia); }
+  [data-theme="dark"] .type-person, [data-theme="dark"] .type-vehicle, [data-theme="dark"] .type-citation, [data-theme="dark"] .type-arrest { color: var(--ink); }
+  .omni-empty {
+    padding: 22px; text-align: center; font-size: 12.5px; color: var(--ink-3);
+  }
+  .omni-suggest {
+    padding: 14px 18px; font-size: 11.5px; color: var(--ink-3); border-bottom: 1px solid var(--line);
+    display: flex; gap: 14px; flex-wrap: wrap; align-items: center;
+  }
+  .omni-suggest strong { color: var(--ink-2); font-weight: 600; }
+  .omni-suggest .chip {
+    border: 1px dashed var(--line); padding: 3px 10px; border-radius: 4px; cursor: pointer;
+    font-family: var(--mono); font-size: 11px; color: var(--ink-2);
+  }
+  .omni-suggest .chip:hover { border-style: solid; border-color: var(--secondary); color: var(--secondary); }
+
+  /* === Main grid === */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 380px;
+    gap: var(--pad-lg);
+    align-items: start;
+  }
+
+  /* Stat cards */
+  .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; grid-column: 1 / 3; }
+  .stat {
+    background: var(--bg-elev); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .stat .v { font-family: var(--display); font-size: 28px; line-height: 1; letter-spacing: -0.01em; }
+  .stat .k { font-size: 11px; color: var(--ink-3); margin-top: 6px; letter-spacing: 0.04em; }
+  .stat .delta { font-size: 11px; color: var(--success); margin-top: 4px; font-family: var(--mono); }
+  .stat .delta.down { color: var(--ink-3); }
+
+  /* Cards */
+  .card.full { grid-column: 1 / 3; }
+
+  /* Live feed */
+  .feed { display: flex; flex-direction: column; gap: 0; }
+  .feed-item {
+    display: grid; grid-template-columns: 60px 1fr auto; gap: 12px; align-items: flex-start;
+    padding: 12px 0; border-bottom: 1px solid var(--line); cursor: pointer;
+  }
+  .feed-item:last-child { border-bottom: none; }
+  .feed-item:hover { background: color-mix(in oklab, var(--secondary) 6%, transparent); margin: 0 -12px; padding-left: 12px; padding-right: 12px; border-radius: 6px; }
+  .feed-time {
+    font-family: var(--mono); font-size: 10px; color: var(--ink-3); letter-spacing: 0.04em; padding-top: 2px;
+  }
+  .feed-time strong { display: block; color: var(--ink); font-size: 13px; font-family: var(--display); margin-bottom: 1px; letter-spacing: -0.01em; }
+  .feed-title { font-weight: 600; font-size: 13px; }
+  .feed-title .src { font-size: 9.5px; padding: 2px 6px; border-radius: 3px; margin-right: 6px; font-weight: 700; letter-spacing: 0.08em; vertical-align: middle; }
+  .src-mark43 { background: color-mix(in oklab, var(--vc-fuchsia) 18%, transparent); color: var(--vc-fuchsia); }
+  .src-cross  { background: color-mix(in oklab, var(--vc-green) 30%, transparent); color: #4a7a1c; }
+  .src-flock  { background: color-mix(in oklab, var(--vc-sky) 22%, transparent); color: var(--vc-sky-deep); }
+  [data-theme="dark"] .src-mark43, [data-theme="dark"] .src-cross, [data-theme="dark"] .src-flock { color: var(--ink); }
+  .feed-sub { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; }
+
+  /* Beat map */
+  .map { height: 320px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+  .leaflet-container { background: var(--bg-sunken); font-family: var(--sans); }
+  .map-legend { display: flex; gap: 14px; padding: 8px 14px; font-size: 11px; color: var(--ink-3); flex-wrap: wrap; }
+  .map-legend .dot { width: 8px; height: 8px; }
+  .map-controls { display: flex; gap: 6px; padding: 0 14px 12px; }
+  .map-controls .pill-btn {
+    font-size: 11px; padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--bg-sunken); cursor: pointer; color: var(--ink-2);
+  }
+  .map-controls .pill-btn.on { background: var(--secondary); color: #fff; border-color: var(--secondary); }
+
+  /* BOLO */
+  .bolo-card {
+    background: linear-gradient(135deg, rgba(230,0,126,0.04), transparent);
+    border: 1px solid var(--vc-fuchsia);
+    border-left-width: 4px;
+  }
+  [data-theme="dark"] .bolo-card { background: linear-gradient(135deg, rgba(230,0,126,0.1), transparent); }
+  .bolo-row {
+    display: grid; grid-template-columns: 50px 1fr auto; gap: 12px; align-items: center;
+    padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer;
+  }
+  .bolo-row:last-child { border-bottom: none; }
+  .bolo-row .ico {
+    width: 50px; height: 50px; border-radius: 8px;
+    background: var(--bg-sunken); display: grid; place-items: center;
+    font-family: var(--mono); font-size: 11px; color: var(--ink-2); font-weight: 700; letter-spacing: 0.05em;
+  }
+  .bolo-row .ico.veh { background: color-mix(in oklab, var(--vc-sky) 25%, transparent); color: var(--vc-sky-deep); }
+  .bolo-row .ico.per { background: color-mix(in oklab, var(--vc-violet) 18%, transparent); color: var(--vc-violet); }
+  [data-theme="dark"] .bolo-row .ico.veh, [data-theme="dark"] .bolo-row .ico.per { color: var(--ink); }
+  .bolo-row .title { font-weight: 600; font-size: 13px; }
+  .bolo-row .sub { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; line-height: 1.4; }
+  .bolo-row .badge-danger { animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(230, 0, 126, 0.4); }
+    50% { box-shadow: 0 0 0 6px rgba(230, 0, 126, 0); }
+  }
+
+  /* Right rail */
+  .rail { display: flex; flex-direction: column; gap: var(--pad-lg); }
+  .codes {
+    display: grid; grid-template-columns: 56px 1fr; gap: 10px 12px;
+    font-size: 12px;
+  }
+  .codes .code {
+    font-family: var(--mono); font-weight: 700; color: var(--vc-fuchsia);
+    text-align: right;
+  }
+  .codes .desc { color: var(--ink-2); }
+
+  .ten-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .ten {
+    padding: 10px 12px; background: var(--bg-sunken); border: 1px solid var(--line);
+    border-radius: 8px; cursor: pointer; transition: border-color 100ms;
+  }
+  .ten:hover { border-color: var(--secondary); }
+  .ten .c { font-family: var(--mono); font-weight: 700; font-size: 13px; color: var(--vc-fuchsia); }
+  .ten .l { font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+
+  /* Hot vehicles list */
+  .hotlist { display: flex; flex-direction: column; gap: 0; }
+  .hotlist-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 12.5px;
+  }
+  .hotlist-row:last-child { border-bottom: none; }
+  .hotlist-row:hover { color: var(--secondary); }
+  .hotlist-row .plate {
+    font-family: var(--mono); font-weight: 700; font-size: 13px;
+    background: var(--bg-sunken); padding: 4px 8px; border-radius: 4px; border: 1px solid var(--line);
+    letter-spacing: 0.04em;
+  }
+  .hotlist-row .when { margin-left: auto; color: var(--ink-3); font-family: var(--mono); font-size: 11px; }
+
+  /* Roll call briefing */
+  .briefing { font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+  .briefing p { margin: 0 0 10px; }
+  .briefing strong { color: var(--ink); }
+  .briefing .tag {
+    display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px;
+    font-weight: 700; letter-spacing: 0.08em; margin-right: 6px;
+    background: var(--bg-sunken); color: var(--ink-3);
+  }
+
+  /* Modal */
+  .modal-back { position: fixed; inset: 0; background: rgba(7,7,26,0.7); display: none; align-items: center; justify-content: center; z-index: 9999; backdrop-filter: blur(4px); }
+  .modal-back.open { display: flex; }
+  .modal { width: min(720px, 92vw); background: var(--bg-elev); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .modal-head { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  .modal-head h3 { margin: 0; font-size: 14px; }
+  .modal-head .close { margin-left: auto; background: none; border: none; color: var(--ink-3); cursor: pointer; font-size: 20px; }
+
+  @media (max-width: 1180px) {
+    .main-grid { grid-template-columns: 1fr 1fr; }
+    .rail { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
+    .rail > * { flex: 1 1 280px; }
+  }
+  @media (max-width: 760px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .stat-row { grid-template-columns: repeat(2, 1fr); grid-column: 1; }
+    .card.full { grid-column: 1; }
+    .rail { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<div id="appbar-mount"></div>
+
+<div class="officer-shell">
+
+  <!-- Status strip -->
+  <div class="status-strip">
+    <div class="me">
+      <div class="av">DO</div>
+      <div class="me-text">
+        <strong>Ofc. Dana Okafor</strong>
+        <small>Badge 318-221 · Unit 4-A-12 · Patrol</small>
+      </div>
+    </div>
+    <span class="pill"><span class="dot dot-positive"></span> On duty · 4h 22m</span>
+    <span class="pill">Beat <strong style="margin-left:4px;">3 — Downtown / Todos Santos</strong></span>
+    <span class="pill" id="loc-pill">📍 Concord Ave &amp; Galindo</span>
+    <button class="toggle-shift">10-7 End shift</button>
+  </div>
+
+  <!-- Omnibar hero -->
+  <div class="omni-hero">
+    <div class="eyebrow">Global search · Mark43 · Crossroads · FLOCK · Evidence.com · DMV</div>
+    <div class="omni">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--ink-3);"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="omni-input" placeholder="Search by name, plate, address, offense, case #…" autocomplete="off"/>
+      <span class="k-hint"><span class="k">⌘</span> <span class="k">K</span></span>
+    </div>
+    <div class="omni-scope">
+      <button class="pill-btn on" data-scope="all">All sources<span class="ct" id="ct-all">—</span></button>
+      <button class="pill-btn" data-scope="person">People<span class="ct" id="ct-person">—</span></button>
+      <button class="pill-btn" data-scope="vehicle">Vehicles<span class="ct" id="ct-vehicle">—</span></button>
+      <button class="pill-btn" data-scope="arrest">Arrests<span class="ct" id="ct-arrest">—</span></button>
+      <button class="pill-btn" data-scope="citation">Citations<span class="ct" id="ct-citation">—</span></button>
+    </div>
+    <div id="omni-results" class="omni-results"></div>
+  </div>
+
+  <!-- Stats + main grid -->
+  <div class="main-grid">
+
+    <!-- Stat row -->
+    <div class="stat-row">
+      <div class="stat">
+        <div class="v">3</div>
+        <div class="k">My arrests · this shift</div>
+        <div class="delta">+1 vs avg</div>
+      </div>
+      <div class="stat">
+        <div class="v">7</div>
+        <div class="k">My citations · this shift</div>
+        <div class="delta">+2 vs avg</div>
+      </div>
+      <div class="stat">
+        <div class="v">2</div>
+        <div class="k">Pending bodycam uploads</div>
+        <div class="delta down">awaiting tag</div>
+      </div>
+      <div class="stat">
+        <div class="v">12</div>
+        <div class="k">FLOCK hits · my beat · 24h</div>
+        <div class="delta">3 unresolved</div>
+      </div>
+    </div>
+
+    <!-- Live feed (left wide column) -->
+    <div class="card full">
+      <div class="card-head">
+        <h3>Live activity · my beat</h3>
+        <span class="badge badge-info" id="feed-count">— events</span>
+        <div style="margin-left:auto; display:flex; gap:6px;">
+          <button class="pill-btn on" data-feed-filter="all">All</button>
+          <button class="pill-btn" data-feed-filter="arrest">Arrests</button>
+          <button class="pill-btn" data-feed-filter="citation">Citations</button>
+          <button class="pill-btn" data-feed-filter="flock">FLOCK</button>
+          <button class="pill-btn" data-feed-filter="mine">Mine</button>
+        </div>
+      </div>
+      <div class="card-pad">
+        <div id="feed" class="feed"></div>
+      </div>
+    </div>
+
+    <!-- Beat map (column 1) -->
+    <div class="card">
+      <div class="card-head">
+        <h3>Beat map · live</h3>
+        <span class="badge" style="margin-left:auto;" id="map-count">— pins</span>
+      </div>
+      <div id="map" class="map"></div>
+      <div class="map-legend">
+        <span><span class="dot dot-warrant"></span> Warrant hit</span>
+        <span><span class="dot dot-stolen"></span> Stolen</span>
+        <span><span class="dot dot-info"></span> Read</span>
+        <span><span class="dot" style="background:var(--vc-fuchsia);"></span> Recent arrest</span>
+        <span><span class="dot" style="background:var(--vc-green);"></span> Citation</span>
+      </div>
+      <div class="map-controls">
+        <button class="pill-btn on" data-layer="flock">FLOCK</button>
+        <button class="pill-btn on" data-layer="arrests">Arrests</button>
+        <button class="pill-btn on" data-layer="cites">Citations</button>
+        <button class="pill-btn" data-layer="units">Other units</button>
+      </div>
+    </div>
+
+    <!-- Active BOLO list (column 2) -->
+    <div class="card bolo-card">
+      <div class="card-head">
+        <h3 style="color:var(--vc-fuchsia);">⚠ Active BOLOs · countywide</h3>
+        <span class="badge badge-danger" style="margin-left:auto;">5</span>
+      </div>
+      <div class="card-pad">
+        <div id="bolo-list"></div>
+      </div>
+    </div>
+
+    <!-- Right rail -->
+    <aside class="rail">
+      <div class="card">
+        <div class="card-head"><h3>Roll-call briefing</h3><span class="badge" style="margin-left:auto;">04:00 watch</span></div>
+        <div class="card-pad">
+          <div class="briefing">
+            <p><span class="tag">Priority</span> <strong>Increased ALPR coverage</strong> on Monument corridor through 06/15. Three stolen-vehicle hits in the last 72h — log all stops, clearing in Mark43 within 30min.</p>
+            <p><span class="tag">Watch</span> <strong>Damian Hollander</strong> (DOB 04/19/86) has FTA warrant active. Vehicle <em>8KZX449</em> last scanned at FLOCK-CON-04. Approach with caution — prior 11350 HS.</p>
+            <p><span class="tag">Reminder</span> Body-worn camera audit is Tuesday. Tag and upload all clips within 24h of incident close.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Hot plates · my beat</h3><span class="badge" style="margin-left:auto;">last 24h</span></div>
+        <div class="card-pad">
+          <div id="hotlist" class="hotlist"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>10-codes · quick</h3></div>
+        <div class="card-pad">
+          <div class="ten-grid">
+            <div class="ten"><div class="c">10-4</div><div class="l">Acknowledged</div></div>
+            <div class="ten"><div class="c">10-7</div><div class="l">Out of service</div></div>
+            <div class="ten"><div class="c">10-8</div><div class="l">In service</div></div>
+            <div class="ten"><div class="c">10-20</div><div class="l">Location</div></div>
+            <div class="ten"><div class="c">10-43</div><div class="l">Warrant</div></div>
+            <div class="ten"><div class="c">10-50</div><div class="l">Arrest</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Pending tasks</h3><span class="badge badge-warn" style="margin-left:auto;">3</span></div>
+        <div class="card-pad" style="font-size:12.5px;">
+          <div style="display:flex; gap:10px; padding:8px 0; border-bottom:1px solid var(--line);">
+            <input type="checkbox" style="margin-top:3px;"/>
+            <div style="flex:1;"><div style="font-weight:600;">Tag bodycam EV-8001</div><div style="color:var(--ink-3); font-size:11px;">Linked to BK-5001 · uploaded 2h ago</div></div>
+          </div>
+          <div style="display:flex; gap:10px; padding:8px 0; border-bottom:1px solid var(--line);">
+            <input type="checkbox" style="margin-top:3px;"/>
+            <div style="flex:1;"><div style="font-weight:600;">Submit supplemental — case 2026-04188</div><div style="color:var(--ink-3); font-size:11px;">Due 17:00</div></div>
+          </div>
+          <div style="display:flex; gap:10px; padding:8px 0;">
+            <input type="checkbox" style="margin-top:3px;"/>
+            <div style="flex:1;"><div style="font-weight:600;">Approve citation CR-6010</div><div style="color:var(--ink-3); font-size:11px;">Crossroads · supervisor signoff</div></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="shared/mock-data.js"></script>
+<script src="shared/appbar.js"></script>
+<script src="shared/entity-detail.js"></script>
+<script>
+document.getElementById('appbar-mount').innerHTML = CPDChrome.renderAppbar('officer');
+CPDChrome.startClock();
+
+// ===== Omnibar =====
+const input = document.getElementById('omni-input');
+const results = document.getElementById('omni-results');
+let scope = 'all';
+
+function searchScoped(q) {
+  const r = CPD.search(q);
+  return scope === 'all' ? r : r.filter(x => x.type === scope);
+}
+function suggestionRow() {
+  return `<div class="omni-suggest">
+    <strong>Try:</strong>
+    <span class="chip" onclick="quickSearch('Hollander')">Hollander</span>
+    <span class="chip" onclick="quickSearch('8KZX')">plate 8KZX</span>
+    <span class="chip" onclick="quickSearch('Galindo')">Galindo St</span>
+    <span class="chip" onclick="quickSearch('DUI')">DUI cases</span>
+    <span class="chip" onclick="quickSearch('warrant')">FTA warrants</span>
+  </div>`;
+}
+function renderResults(q) {
+  const r = searchScoped(q).slice(0, 6);
+  // Count badges
+  const all = CPD.search(q);
+  document.getElementById('ct-all').textContent = all.length;
+  document.getElementById('ct-person').textContent = all.filter(x => x.type === 'person').length;
+  document.getElementById('ct-vehicle').textContent = all.filter(x => x.type === 'vehicle').length;
+  document.getElementById('ct-arrest').textContent = all.filter(x => x.type === 'arrest').length;
+  document.getElementById('ct-citation').textContent = all.filter(x => x.type === 'citation').length;
+
+  if (!q) {
+    results.innerHTML = suggestionRow() + `<div class="omni-empty">Type to search across all systems · or use one of the quick chips above</div>`;
+    return;
+  }
+  if (r.length === 0) {
+    results.innerHTML = suggestionRow() + `<div class="omni-empty">No matches in <strong>${scope}</strong> · try widening scope</div>`;
+    return;
+  }
+  results.innerHTML = suggestionRow() + r.map((row, i) => {
+    let title = '', sub = '', click = '';
+    if (row.type === 'person') {
+      title = row.name; sub = `DOB ${new Date(row.dob).toLocaleDateString()} · ${row.warrants ? '<span style="color:var(--danger);">⚠ Active warrant</span>' : 'No warrants'}`;
+      click = `CPDDetail.showPerson(${row.id})`;
+    } else if (row.type === 'vehicle') {
+      title = row.license_plate; sub = `${row.color || ''} ${row.details}`;
+      click = `CPDDetail.showVehicle(${row.id})`;
+    } else if (row.type === 'citation') {
+      title = `${row.violation_type} — ${row.location}`; sub = CPD.fmtDate(row.date);
+      click = `CPDDetail.showCitation(${row.id})`;
+    } else if (row.type === 'arrest') {
+      title = `${row.offense_code} — ${row.narrative.slice(0, 70)}…`; sub = CPD.fmtDate(row.date);
+      click = `CPDDetail.showArrest(${row.id})`;
+    }
+    return `<div class="omni-row ${i === 0 ? 'active' : ''}" onclick="${click}">
+      <div class="type-badge type-${row.type}">${row.type}</div>
+      <div><div style="font-weight:600; font-size:13.5px;">${title}</div><div style="font-size:11.5px; color:var(--ink-3); margin-top:2px;">${sub}</div></div>
+      <div style="font-size:11px; color:var(--ink-3); font-family:var(--mono);">↵ open</div>
+    </div>`;
+  }).join('');
+}
+function quickSearch(q) { input.value = q; renderResults(q); input.focus(); }
+window.quickSearch = quickSearch;
+
+input.addEventListener('input', e => renderResults(e.target.value));
+document.querySelectorAll('.omni-scope .pill-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.omni-scope .pill-btn').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    scope = b.dataset.scope;
+    renderResults(input.value);
+  });
+});
+document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); input.focus(); input.select(); } });
+renderResults('');
+
+// ===== Live feed (my beat) =====
+const ME = 2; // Officer Dana Okafor
+function buildFeed() {
+  const items = [];
+  CPD.arrests.forEach(a => items.push({ kind: 'arrest', officer_id: a.officer_id, ts: a.arrest_date, ref: a, mine: a.officer_id === ME }));
+  CPD.citations.forEach(c => items.push({ kind: 'citation', officer_id: c.officer_id, ts: c.citation_date, ref: c, mine: c.officer_id === ME }));
+  CPD.flockScans.forEach(s => items.push({ kind: 'flock', ts: s.scan_timestamp, ref: s }));
+  items.sort((x, y) => x.ts < y.ts ? 1 : -1);
+  return items.slice(0, 14);
+}
+function renderFeed(filter = 'all') {
+  const items = buildFeed().filter(i => {
+    if (filter === 'all') return true;
+    if (filter === 'mine') return i.mine;
+    return i.kind === filter;
+  });
+  document.getElementById('feed-count').textContent = `${items.length} events`;
+  const el = document.getElementById('feed');
+  el.innerHTML = items.map(it => {
+    const ref = it.ref;
+    const t = new Date(it.ts);
+    const timeStr = t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const dateStr = t.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    if (it.kind === 'arrest') {
+      const p = CPD.persons.find(x => x.id === ref.person_id);
+      const o = CPD.officers.find(x => x.id === ref.officer_id);
+      return `<div class="feed-item" onclick="CPDDetail.showArrest(${ref.id})">
+        <div class="feed-time"><strong>${timeStr}</strong>${dateStr}</div>
+        <div>
+          <div class="feed-title"><span class="src src-mark43">MARK43</span>Arrest · ${ref.offense_code} ${it.mine ? '<span class="badge" style="margin-left:6px; background:var(--vc-green); color:#2a4d09; padding:2px 6px; font-size:9px;">MINE</span>' : ''}</div>
+          <div class="feed-sub">Subject <strong style="color:var(--ink);">${p ? p.first_name+' '+p.last_name : 'Unknown'}</strong> · arrested by Ofc. ${o ? o.last_name : '—'}</div>
+        </div>
+        <div style="color:var(--ink-3); font-family:var(--mono); font-size:11px;">BK-${ref.id}</div>
+      </div>`;
+    }
+    if (it.kind === 'citation') {
+      const p = CPD.persons.find(x => x.id === ref.person_id);
+      const v = CPD.vehicles.find(x => x.id === ref.vehicle_id);
+      return `<div class="feed-item" onclick="CPDDetail.showCitation(${ref.id})">
+        <div class="feed-time"><strong>${timeStr}</strong>${dateStr}</div>
+        <div>
+          <div class="feed-title"><span class="src src-cross">CROSSRDS</span>${ref.violation_type} ${it.mine ? '<span class="badge" style="margin-left:6px; background:var(--vc-green); color:#2a4d09; padding:2px 6px; font-size:9px;">MINE</span>' : ''}</div>
+          <div class="feed-sub">${ref.location} · ${p ? p.first_name+' '+p.last_name : ''} · ${v ? v.license_plate : ''}</div>
+        </div>
+        <div style="color:var(--ink-3); font-family:var(--mono); font-size:11px;">CR-${ref.id}</div>
+      </div>`;
+    }
+    if (it.kind === 'flock') {
+      const v = CPD.vehicles.find(x => x.id === ref.vehicle_id);
+      const hit = ref.hit_type !== 'none';
+      return `<div class="feed-item" onclick="CPDDetail.showFlockScan(${ref.id})">
+        <div class="feed-time"><strong>${timeStr}</strong>${dateStr}</div>
+        <div>
+          <div class="feed-title"><span class="src src-flock">FLOCK</span>${hit ? `⚠ ${ref.hit_type.replace(/_/g, ' ')} hit` : 'Plate read'} · <span class="mono">${v ? v.license_plate : '—'}</span></div>
+          <div class="feed-sub">${ref.camera}</div>
+        </div>
+        <div style="color:var(--ink-3); font-family:var(--mono); font-size:11px;">FK-${ref.id}</div>
+      </div>`;
+    }
+  }).join('');
+}
+renderFeed();
+document.querySelectorAll('[data-feed-filter]').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('[data-feed-filter]').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    renderFeed(b.dataset.feedFilter);
+  });
+});
+
+// ===== Active BOLOs =====
+const bolos = [
+  { type: 'person', id: 101, title: 'Damian Hollander · FTA warrant', sub: 'M/W/40 · 6\'0 200lb · last seen Galindo & Concord 2h ago. Approach w/ caution.', priority: 'critical' },
+  { type: 'vehicle', id: 204, title: '4BNW338 — Red Ford F-150 (stolen)', sub: 'Reported stolen 04/29 · last FLOCK hit Willow Pass W/B 1m ago.', priority: 'critical' },
+  { type: 'person', id: 108, title: 'Sergei Holm · Burglary suspect', sub: 'Outstanding warrant 459 PC · prior in Bay Point. Multiple known associates.', priority: 'warn' },
+  { type: 'vehicle', id: 207, title: '3VMD710 — Green Subaru Outback', sub: 'Suspended license · driver wanted for questioning re: case 2026-04188.', priority: 'warn' },
+  { type: 'person', id: 103, title: 'Theo Bingham · DV warrant', sub: 'Hands-on protective order in effect. Do not approach RP residence.', priority: 'warn' }
+];
+document.getElementById('bolo-list').innerHTML = bolos.map(b => {
+  const click = b.type === 'person' ? `CPDDetail.showPerson(${b.id})` : `CPDDetail.showVehicle(${b.id})`;
+  const initials = b.type === 'vehicle' ? '🚗' : (CPD.persons.find(p => p.id === b.id) ? CPD.persons.find(p => p.id === b.id).first_name[0] + CPD.persons.find(p => p.id === b.id).last_name[0] : '?');
+  return `<div class="bolo-row" onclick="${click}">
+    <div class="ico ${b.type === 'vehicle' ? 'veh' : 'per'}">${initials}</div>
+    <div>
+      <div class="title">${b.title}</div>
+      <div class="sub">${b.sub}</div>
+    </div>
+    <span class="badge ${b.priority === 'critical' ? 'badge-danger' : 'badge-warn'}">${b.priority === 'critical' ? '⚠ CRIT' : 'WATCH'}</span>
+  </div>`;
+}).join('');
+
+// ===== Hot plates list =====
+const hotPlates = CPD.flockScans.filter(s => s.hit_type !== 'none').slice(0, 6);
+document.getElementById('hotlist').innerHTML = hotPlates.map(s => {
+  const v = CPD.vehicles.find(x => x.id === s.vehicle_id);
+  const pillCls = s.hit_type === 'stolen' ? 'badge-danger' : 'badge-warn';
+  return `<div class="hotlist-row" onclick="CPDDetail.showFlockScan(${s.id})">
+    <span class="plate">${v ? v.license_plate : '?'}</span>
+    <span><span class="badge ${pillCls}" style="font-size:9px;">${s.hit_type.replace(/_/g,' ')}</span></span>
+    <span class="when">${CPD.fmtTime(s.scan_timestamp)}</span>
+  </div>`;
+}).join('') || '<div style="color:var(--ink-3); font-size:12px;">No active hits.</div>';
+
+// ===== Beat map =====
+function renderMap() {
+  if (typeof L === 'undefined') return;
+  if (window._map) window._map.remove();
+  const m = L.map('map', { zoomControl: true, attributionControl: false }).setView([CPD.concordCenter.lat, CPD.concordCenter.lng], 13);
+  window._map = m;
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png').addTo(m);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png', { opacity: 0.7 }).addTo(m);
+
+  let pinCount = 0;
+  // FLOCK
+  CPD.flockScans.forEach(s => {
+    const color = s.hit_type === 'warrant' ? '#c1185a' : s.hit_type === 'stolen' ? '#e6007e' : '#4cb4e7';
+    const r = s.hit_type === 'none' ? 4 : 7;
+    const op = s.hit_type === 'none' ? 0.4 : 0.75;
+    L.circleMarker([s.lat, s.lng], { radius: r, color, fillColor: color, fillOpacity: op, weight: s.hit_type === 'none' ? 1 : 2 })
+      .bindTooltip(`${s.camera}<br><strong>${s.hit_type === 'none' ? 'read' : '⚠ '+s.hit_type}</strong>`, { direction: 'top' })
+      .on('click', () => CPDDetail.showFlockScan(s.id))
+      .addTo(m);
+    pinCount++;
+  });
+  // Recent arrests as fuchsia squares (synth lat/lng around Concord)
+  CPD.arrests.slice(0, 6).forEach((a, i) => {
+    const lat = CPD.concordCenter.lat + (Math.sin(i * 1.7) * 0.018);
+    const lng = CPD.concordCenter.lng + (Math.cos(i * 1.7) * 0.022);
+    L.marker([lat, lng], {
+      icon: L.divIcon({ className: '', html: '<div style="width:10px;height:10px;background:#e6007e;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.3);"></div>' })
+    }).bindTooltip(`Arrest ${a.offense_code}`, { direction: 'top' })
+      .on('click', () => CPDDetail.showArrest(a.id))
+      .addTo(m);
+    pinCount++;
+  });
+  // Citations as green diamonds (synth)
+  CPD.citations.slice(0, 8).forEach((c, i) => {
+    const lat = CPD.concordCenter.lat + (Math.cos(i * 0.9) * 0.014);
+    const lng = CPD.concordCenter.lng + (Math.sin(i * 0.9) * 0.020);
+    L.marker([lat, lng], {
+      icon: L.divIcon({ className: '', html: '<div style="width:8px;height:8px;background:#9bd02f;border:1.5px solid #fff;transform:rotate(45deg);"></div>' })
+    }).bindTooltip(`Citation: ${c.violation_type}`, { direction: 'top' })
+      .on('click', () => CPDDetail.showCitation(c.id))
+      .addTo(m);
+    pinCount++;
+  });
+  // My current location (officer pulse)
+  L.marker([CPD.concordCenter.lat - 0.002, CPD.concordCenter.lng + 0.001], {
+    icon: L.divIcon({ className: '', html: '<div style="width:18px;height:18px;border-radius:50%;background:#4cb4e7;border:3px solid #fff;box-shadow:0 0 0 4px rgba(76,180,231,0.3);"></div>' })
+  }).bindTooltip('You · Unit 4-A-12', { direction: 'top' }).addTo(m);
+
+  document.getElementById('map-count').textContent = `${pinCount} pins`;
+}
+if (typeof L !== 'undefined') renderMap();
+else window.addEventListener('load', renderMap);
+
+// Map layer toggles (cosmetic — toggle their on-state for now)
+document.querySelectorAll('[data-layer]').forEach(b => {
+  b.addEventListener('click', () => b.classList.toggle('on'));
+});
+</script>
+<script src="shared/tweaks-host.js"></script>
+</body>
+</html>

@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Crime Analyst Workspace · Concord PD Single Pane</title>
+<link rel="stylesheet" href="shared/brand.css" />
+<style>
+  .analyst {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    height: calc(100vh - 56px);
+    overflow: hidden;
+  }
+  /* Filters rail */
+  .filters {
+    background: var(--bg-elev);
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+    padding: var(--pad-lg);
+  }
+  .filters h4 {
+    margin: 0 0 8px;
+    font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .filter-group { padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .filter-group:last-of-type { border-bottom: none; }
+  .filter-group:first-of-type { padding-top: 0; }
+  .check-row { display: flex; gap: 8px; align-items: center; padding: 5px 0; font-size: 13px; cursor: pointer; }
+  .check-row input { accent-color: var(--primary); }
+  .filter-pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .pill-btn {
+    font-size: 11px; padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--bg-sunken);
+    cursor: pointer; color: var(--ink-2);
+  }
+  .pill-btn.on { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
+
+  .saved-q li {
+    list-style: none; padding: 8px 10px; border-radius: 6px; cursor: pointer;
+    font-size: 12.5px; display: flex; align-items: center; gap: 8px;
+  }
+  .saved-q li:hover { background: var(--bg-sunken); }
+  .saved-q li svg { color: var(--ink-3); }
+
+  /* Main panel */
+  .main {
+    display: grid;
+    grid-template-rows: auto 1fr 1fr;
+    overflow: hidden;
+    min-width: 0;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    gap: 12px;
+    padding: 14px var(--pad-lg);
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-elev);
+  }
+  .toolbar h2 { margin: 0; font-family: var(--display); font-size: 22px; white-space: nowrap; letter-spacing: -0.01em; }
+  .toolbar .stat { font-size: 12px; color: var(--ink-3); }
+  .toolbar .stat strong { color: var(--ink); font-family: var(--mono); }
+
+  .grid-pane {
+    overflow: auto;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-elev);
+  }
+
+  /* Tabbed results header */
+  .results-tabs { display: flex; gap: 0; padding: 0 var(--pad-lg); border-bottom: 1px solid var(--line); background: var(--bg-sunken); position: sticky; top: 0; z-index: 2; }
+  .results-tabs button {
+    background: none; border: none; padding: 10px 16px;
+    font-family: var(--sans); font-size: 12px; font-weight: 500;
+    color: var(--ink-3); cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .results-tabs button.active { color: var(--primary); border-bottom-color: var(--primary); background: var(--bg-elev); }
+
+  /* Graph pane */
+  .graph-pane {
+    background: var(--bg-sunken);
+    position: relative;
+    overflow: hidden;
+  }
+  .graph-pane svg { width: 100%; height: 100%; cursor: grab; }
+  .graph-pane svg:active { cursor: grabbing; }
+
+  .graph-overlay {
+    position: absolute;
+    top: 12px; left: 14px;
+    background: var(--bg-elev);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 11px;
+    z-index: 2;
+    box-shadow: 0 4px 14px rgba(15,15,58,0.04);
+  }
+  .graph-overlay .legend { display: flex; gap: 14px; margin-top: 8px; }
+  .graph-overlay .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-2); }
+  .graph-overlay .legend-dot { width: 10px; height: 10px; border-radius: 999px; }
+
+  .graph-detail {
+    position: absolute;
+    top: 12px; right: 14px;
+    width: 260px;
+    background: var(--bg-elev);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    z-index: 2;
+    box-shadow: 0 8px 28px rgba(15,15,58,0.12);
+  }
+  .graph-detail .gd-head {
+    padding: 12px 14px;
+    background: var(--vc-violet);
+    color: #fff;
+    font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .graph-detail .gd-body { padding: 12px 14px; font-size: 12.5px; }
+  .graph-detail .gd-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+  .graph-detail .gd-row:last-child { border-bottom: none; }
+  .graph-detail .gd-row span:first-child { color: var(--ink-3); }
+
+  .graph-controls {
+    position: absolute; bottom: 14px; right: 14px; display: flex; gap: 6px; z-index: 2;
+  }
+
+  /* Node base styles -- override via [data-node-style] */
+  .node-label { font-size: 11px; font-family: var(--sans); pointer-events: none; }
+  .node-sublabel { font-size: 9.5px; fill: var(--ink-3); pointer-events: none; }
+
+  /* Person colors per type */
+  .col-Person { --c: var(--vc-violet); }
+  .col-Vehicle { --c: var(--vc-sky); }
+  .col-Location { --c: #4a7a1c; }
+  .col-Officer { --c: var(--vc-fuchsia); }
+  .col-Associate { --c: var(--warning); }
+  .col-Flock { --c: var(--vc-sky-deep); }
+  [data-theme="dark"] .col-Location { --c: var(--vc-green); }
+
+  /* CSV button */
+  .toolbar .right { margin-left: auto; display: flex; gap: 8px; }
+
+  /* Query grid */
+  .table .nm { font-weight: 600; }
+  .table .mono { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); }
+
+  .filters-summary {
+    padding: 10px 14px;
+    background: color-mix(in oklab, var(--secondary) 10%, transparent);
+    border: 1px solid color-mix(in oklab, var(--secondary) 30%, transparent);
+    border-radius: 6px;
+    margin-bottom: 14px;
+    font-size: 11.5px;
+    line-height: 1.6;
+  }
+  .filters-summary code { font-family: var(--mono); background: var(--bg-elev); padding: 1px 5px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div id="appbar-mount"></div>
+
+<div class="analyst">
+  <aside class="filters">
+    <div class="filter-group" style="padding-top:0;">
+      <h4>Saved queries</h4>
+      <ul class="saved-q" style="padding:0; margin:6px 0 0;">
+        <li><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12,2 15,9 22,9 17,14 19,21 12,17 5,21 7,14 2,9 9,9"/></svg>DUI subjects · 90d</li>
+        <li>Stolen-vehicle FLOCK hits</li>
+        <li>Co-arrestees · Galindo corridor</li>
+        <li>Repeat 459 PC suspects</li>
+      </ul>
+    </div>
+
+    <div class="filter-group">
+      <h4>Date range</h4>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:6px;">
+        <label class="field">From<input class="input" type="date" value="2026-02-01"/></label>
+        <label class="field">To<input class="input" type="date" value="2026-04-30"/></label>
+      </div>
+      <div class="filter-pill-row">
+        <button class="pill-btn">7d</button>
+        <button class="pill-btn on">30d</button>
+        <button class="pill-btn">90d</button>
+        <button class="pill-btn">YTD</button>
+      </div>
+    </div>
+
+    <div class="filter-group">
+      <h4>Source systems</h4>
+      <label class="check-row"><input type="checkbox" checked/>Mark43 · Arrests</label>
+      <label class="check-row"><input type="checkbox" checked/>Crossroads · Citations</label>
+      <label class="check-row"><input type="checkbox" checked/>FLOCK · Scans</label>
+      <label class="check-row"><input type="checkbox"/>Evidence.com · Videos</label>
+    </div>
+
+    <div class="filter-group">
+      <h4>Charge / violation</h4>
+      <select class="select" multiple size="6" style="height:auto;">
+        <option selected>23152 VC — DUI</option>
+        <option selected>245 PC — Assault</option>
+        <option>459 PC — Burglary</option>
+        <option>11350 HS — Possession</option>
+        <option>10-50 — Wanted</option>
+        <option>10-43 — Warrant Service</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <h4>Issuing officer</h4>
+      <input class="input" placeholder="Filter by name or badge…"/>
+      <div class="filter-pill-row">
+        <button class="pill-btn on">Reyes (412-088)</button>
+        <button class="pill-btn">Okafor</button>
+        <button class="pill-btn">Iverson</button>
+      </div>
+    </div>
+
+    <div class="filter-group">
+      <h4>Beat / Location</h4>
+      <div class="filter-pill-row">
+        <button class="pill-btn on">Downtown</button>
+        <button class="pill-btn">Monument</button>
+        <button class="pill-btn">Willow Pass</button>
+        <button class="pill-btn">Clayton Rd</button>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px; margin-top:14px;">
+      <button class="btn btn-primary" style="flex:1;">Run query</button>
+      <button class="btn">Reset</button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="toolbar">
+      <h2>Crime Analyst Workspace</h2>
+      <span class="badge badge-info">Live · 11:42:18 PT</span>
+      <span class="stat">Matches · <strong id="match-count">—</strong></span>
+      <span class="stat">Across <strong>3 systems</strong></span>
+      <div class="right">
+        <button class="btn btn-sm">⌘ Save query</button>
+        <button class="btn btn-sm">📊 Pivot</button>
+        <button class="btn btn-primary btn-sm">⬇ Export to CSV</button>
+      </div>
+    </div>
+
+    <div class="grid-pane scroll">
+      <div class="results-tabs">
+        <button class="active" data-tab="all">All <span style="opacity:0.6; margin-left:4px;" id="tab-all-c">—</span></button>
+        <button data-tab="arrests">Mark43 Arrests</button>
+        <button data-tab="citations">Crossroads Citations</button>
+        <button data-tab="flock">FLOCK Scans</button>
+      </div>
+      <div style="padding: 14px var(--pad-lg);">
+        <div class="filters-summary">
+          <strong>Active filters:</strong> <code>date BETWEEN 2026-02-01 AND 2026-04-30</code> AND <code>charge IN ('DUI','Assault')</code> AND <code>issuing_officer = 'Reyes'</code> AND <code>beat = 'Downtown'</code>
+          <span style="float:right; color:var(--ink-3);">Query plan: 3 joins · est. 240ms</span>
+        </div>
+        <table class="table" id="resultTable"></table>
+      </div>
+    </div>
+
+    <div class="graph-pane">
+      <div class="graph-overlay">
+        <div style="font-size:11px; letter-spacing:0.1em; text-transform:uppercase; color:var(--ink-3);">Link analysis · Selected: <strong id="graph-subject" style="color:var(--ink);">—</strong></div>
+        <div class="legend">
+          <span class="legend-item"><span class="legend-dot" style="background:var(--vc-violet);"></span>Person</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--vc-sky);"></span>Vehicle</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#4a7a1c;"></span>Location</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--vc-fuchsia);"></span>Officer</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--warning);"></span>Associate</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--vc-sky-deep);"></span>FLOCK</span>
+        </div>
+      </div>
+
+      <div class="graph-detail" id="gdetail">
+        <div class="gd-head" id="gd-head">Select a node</div>
+        <div class="gd-body" id="gd-body">Click any node to inspect. Drag nodes to rearrange. Click a Person to expand neighbors.</div>
+      </div>
+
+      <div class="graph-controls">
+        <button class="btn btn-sm" id="zoom-in">＋</button>
+        <button class="btn btn-sm" id="zoom-out">－</button>
+        <button class="btn btn-sm" id="recenter">Recenter</button>
+        <button class="btn btn-sm" id="expand-all">Expand all</button>
+      </div>
+
+      <svg id="graph"></svg>
+    </div>
+  </div>
+</div>
+
+<script src="shared/mock-data.js"></script>
+<script src="shared/appbar.js"></script>
+<script src="shared/entity-detail.js"></script>
+<script>
+document.getElementById('appbar-mount').innerHTML = CPDChrome.renderAppbar('analyst');
+CPDChrome.startClock();
+
+// === Result table (combined) ===
+function buildResults() {
+  const rows = [];
+  CPD.arrests.forEach(a => {
+    const p = CPD.persons.find(x => x.id === a.person_id);
+    const o = CPD.officers.find(x => x.id === a.officer_id);
+    rows.push({ system: 'Mark43', type: 'Arrest', date: a.arrest_date, subject: p ? `${p.first_name} ${p.last_name}` : '—', subject_id: p?.id, charge: a.offense_code, location: 'Booking — Concord PD', officer: `Ofc. ${o.last_name}`, ref: `BK-${a.id}` });
+  });
+  CPD.citations.forEach(c => {
+    const p = CPD.persons.find(x => x.id === c.person_id);
+    const o = CPD.officers.find(x => x.id === c.officer_id);
+    const v = CPD.vehicles.find(x => x.id === c.vehicle_id);
+    rows.push({ system: 'Crossroads', type: 'Citation', date: c.citation_date, subject: p ? `${p.first_name} ${p.last_name}` : '—', subject_id: p?.id, charge: c.violation_type, location: c.location, officer: `Ofc. ${o.last_name}`, ref: `CR-${c.id}`, vehicle: v?.license_plate });
+  });
+  CPD.flockScans.forEach(s => {
+    const v = CPD.vehicles.find(x => x.id === s.vehicle_id);
+    rows.push({ system: 'FLOCK', type: 'ALPR scan', date: s.scan_timestamp, subject: '—', charge: s.hit_type === 'none' ? 'Read' : s.hit_type, location: s.camera, officer: '—', ref: `FL-${s.id}`, vehicle: v?.license_plate });
+  });
+  rows.sort((a, b) => (a.date < b.date ? 1 : -1));
+  return rows;
+}
+const allRows = buildResults();
+
+function renderTable(filter = 'all') {
+  const t = document.getElementById('resultTable');
+  let rows = allRows;
+  if (filter === 'arrests') rows = rows.filter(r => r.system === 'Mark43');
+  else if (filter === 'citations') rows = rows.filter(r => r.system === 'Crossroads');
+  else if (filter === 'flock') rows = rows.filter(r => r.system === 'FLOCK');
+  document.getElementById('match-count').textContent = `${rows.length}`;
+  document.getElementById('tab-all-c').textContent = `(${allRows.length})`;
+  t.innerHTML = `
+    <thead><tr>
+      <th style="width:38px;"></th>
+      <th>Date / Time</th>
+      <th>System</th>
+      <th>Type</th>
+      <th>Subject</th>
+      <th>Charge / Hit</th>
+      <th>Location</th>
+      <th>Officer</th>
+      <th>Vehicle</th>
+      <th>Ref #</th>
+    </tr></thead>
+    <tbody>
+      ${rows.slice(0, 80).map((r, i) => `
+        <tr ${i === 0 ? 'class="selected"' : ''} ${r.subject_id ? `onclick="loadGraph(${r.subject_id})"` : ''}>
+          <td><input type="checkbox" ${i < 3 ? 'checked' : ''}/></td>
+          <td class="mono">${CPD.fmtDate(r.date)}</td>
+          <td><span class="badge ${r.system === 'Mark43' ? 'badge-danger' : r.system === 'Crossroads' ? 'badge-positive' : 'badge-info'}">${r.system}</span></td>
+          <td>${r.type}</td>
+          <td class="nm">${r.subject}</td>
+          <td>${r.charge}</td>
+          <td style="color:var(--ink-2);">${r.location}</td>
+          <td>${r.officer}</td>
+          <td class="mono">${r.vehicle || '—'}</td>
+          <td class="mono">${r.ref}</td>
+        </tr>`).join('')}
+    </tbody>`;
+}
+renderTable();
+document.querySelectorAll('.results-tabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.results-tabs button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    renderTable(b.dataset.tab);
+  });
+});
+
+// === Force graph (no-drag · constant no-overlap · centered zoom) ===
+const svg = document.getElementById('graph');
+const VB_BASE = { w: 1000, h: 600 };
+let viewBox = { x: 0, y: 0, w: VB_BASE.w, h: VB_BASE.h };
+function applyVB() { svg.setAttribute('viewBox', `${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`); }
+applyVB();
+
+let graphData = null;
+let positions = {};
+
+// Compute the bounding-box (in node-local coords centered at 0,0) for a node in the
+// CURRENT style. Used for both layout (no-overlap) and rendering. Returns {hw, hh}.
+function nodeHalfBox(n) {
+  const style = document.documentElement.getAttribute('data-node-style') || 'card';
+  const isPrimary = n.primary;
+  if (style === 'orb') {
+    const r = isPrimary ? 30 : 22;
+    return { hw: r + 8, hh: r + 32 }; // include label below
+  }
+  if (style === 'hex') {
+    const w = isPrimary ? 32 : 24;
+    return { hw: w + 4, hh: w * 0.866 + 32 };
+  }
+  if (style === 'minimal') {
+    const labelW = (n.label.length * 6) + 12;
+    return { hw: labelW / 2, hh: 30 };
+  }
+  if (style === 'badge') {
+    const w = (n.label.length * 5.4) + 32;
+    return { hw: w / 2 + 4, hh: 16 };
+  }
+  // card (default)
+  const w = Math.max(110, n.label.length * 6.5 + 28);
+  const h = n.sublabel ? 38 : 28;
+  return { hw: w / 2 + 4, hh: h / 2 + 4 };
+}
+
+function simulate(nodes, edges, iterations = 380) {
+  const cx = VB_BASE.w / 2, cy = VB_BASE.h / 2;
+  // Initialize new nodes on a ring around the primary
+  nodes.forEach((n, i) => {
+    if (!positions[n.id]) {
+      const angle = (i / Math.max(1, nodes.length)) * Math.PI * 2;
+      const r = n.primary ? 0 : 220 + (i % 3) * 30;
+      positions[n.id] = {
+        x: cx + Math.cos(angle) * r + (Math.random() - 0.5) * 8,
+        y: cy + Math.sin(angle) * r + (Math.random() - 0.5) * 8,
+        vx: 0, vy: 0
+      };
+    }
+  });
+
+  // Pre-compute boxes once per simulation pass (style is stable during sim)
+  const boxes = {};
+  nodes.forEach(n => boxes[n.id] = nodeHalfBox(n));
+
+  const k = 110; // ideal edge length
+  for (let it = 0; it < iterations; it++) {
+    // Long-range repulsion (Coulomb)
+    for (let i = 0; i < nodes.length; i++) {
+      const A = positions[nodes[i].id];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const B = positions[nodes[j].id];
+        const dx = A.x - B.x, dy = A.y - B.y;
+        let d2 = dx * dx + dy * dy;
+        if (d2 < 1) d2 = 1;
+        const dist = Math.sqrt(d2);
+        const force = (k * k * 6) / d2;
+        A.vx += (dx / dist) * force;
+        A.vy += (dy / dist) * force;
+        B.vx -= (dx / dist) * force;
+        B.vy -= (dy / dist) * force;
+      }
+    }
+    // Edge attraction
+    edges.forEach(e => {
+      const A = positions[e.source], B = positions[e.target];
+      if (!A || !B) return;
+      const dx = A.x - B.x, dy = A.y - B.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 0.1;
+      const force = (dist * dist) / k * 0.035;
+      A.vx -= (dx / dist) * force;
+      A.vy -= (dy / dist) * force;
+      B.vx += (dx / dist) * force;
+      B.vy += (dy / dist) * force;
+    });
+    // Centering — primary pinned harder; others gentle
+    nodes.forEach(n => {
+      const P = positions[n.id];
+      const factor = n.primary ? 0.12 : 0.006;
+      P.vx += (cx - P.x) * factor;
+      P.vy += (cy - P.y) * factor;
+    });
+    // Integrate with damping
+    nodes.forEach(n => {
+      const P = positions[n.id];
+      P.vx *= 0.78; P.vy *= 0.78;
+      P.x += P.vx * 0.06;
+      P.y += P.vy * 0.06;
+    });
+
+    // Hard no-overlap pass — push apart any boxes that intersect (with padding)
+    const PAD = 14;
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      for (let i = 0; i < nodes.length; i++) {
+        const A = positions[nodes[i].id], ba = boxes[nodes[i].id];
+        for (let j = i + 1; j < nodes.length; j++) {
+          const B = positions[nodes[j].id], bb = boxes[nodes[j].id];
+          const dx = B.x - A.x, dy = B.y - A.y;
+          const minX = ba.hw + bb.hw + PAD;
+          const minY = ba.hh + bb.hh + PAD;
+          const overlapX = minX - Math.abs(dx);
+          const overlapY = minY - Math.abs(dy);
+          if (overlapX > 0 && overlapY > 0) {
+            // resolve along the smaller axis
+            if (overlapX < overlapY) {
+              const push = (overlapX / 2) * (dx < 0 ? -1 : 1);
+              if (!nodes[i].primary) A.x -= push;
+              if (!nodes[j].primary) B.x += push;
+            } else {
+              const push = (overlapY / 2) * (dy < 0 ? -1 : 1);
+              if (!nodes[i].primary) A.y -= push;
+              if (!nodes[j].primary) B.y += push;
+            }
+            moved = true;
+          }
+        }
+      }
+      if (!moved) break;
+    }
+    // Constrain inside viewbox
+    nodes.forEach(n => {
+      const P = positions[n.id], b = boxes[n.id];
+      P.x = Math.max(b.hw + 8, Math.min(VB_BASE.w - b.hw - 8, P.x));
+      P.y = Math.max(b.hh + 8, Math.min(VB_BASE.h - b.hh - 8, P.y));
+    });
+  }
+}
+
+// Run a separation-only pass — used after a style change so layout stays valid without rerunning the full sim
+function reflowSeparation(nodes) {
+  const PAD = 14;
+  const boxes = {};
+  nodes.forEach(n => boxes[n.id] = nodeHalfBox(n));
+  for (let pass = 0; pass < 80; pass++) {
+    let moved = false;
+    for (let i = 0; i < nodes.length; i++) {
+      const A = positions[nodes[i].id], ba = boxes[nodes[i].id];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const B = positions[nodes[j].id], bb = boxes[nodes[j].id];
+        const dx = B.x - A.x, dy = B.y - A.y;
+        const minX = ba.hw + bb.hw + PAD;
+        const minY = ba.hh + bb.hh + PAD;
+        const overlapX = minX - Math.abs(dx);
+        const overlapY = minY - Math.abs(dy);
+        if (overlapX > 0 && overlapY > 0) {
+          if (overlapX < overlapY) {
+            const push = (overlapX / 2 + 0.5) * (dx < 0 ? -1 : 1);
+            if (!nodes[i].primary) A.x -= push;
+            if (!nodes[j].primary) B.x += push;
+          } else {
+            const push = (overlapY / 2 + 0.5) * (dy < 0 ? -1 : 1);
+            if (!nodes[i].primary) A.y -= push;
+            if (!nodes[j].primary) B.y += push;
+          }
+          moved = true;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+  nodes.forEach(n => {
+    const P = positions[n.id], b = boxes[n.id];
+    P.x = Math.max(b.hw + 8, Math.min(VB_BASE.w - b.hw - 8, P.x));
+    P.y = Math.max(b.hh + 8, Math.min(VB_BASE.h - b.hh - 8, P.y));
+  });
+}
+
+function nodeShape(n, x, y) {
+  const style = document.documentElement.getAttribute('data-node-style') || 'card';
+  const cls = `col-${n.type}`;
+  const isPrimary = n.primary;
+  const r = isPrimary ? 30 : 22;
+
+  if (style === 'orb') {
+    return `
+      <g class="${cls}" data-id="${n.id}" transform="translate(${x},${y})">
+        <circle r="${r + 6}" fill="var(--c)" opacity="0.12"/>
+        <circle r="${r}" fill="var(--c)" stroke="#fff" stroke-width="2"/>
+        <text y="4" text-anchor="middle" fill="#fff" font-size="${isPrimary ? 13 : 11}" font-family="DM Serif Display, serif" font-weight="700">${n.type[0]}</text>
+        <text y="${r + 14}" text-anchor="middle" class="node-label" fill="var(--ink)">${n.label}</text>
+        ${n.sublabel ? `<text y="${r + 27}" text-anchor="middle" class="node-sublabel">${n.sublabel}</text>` : ''}
+      </g>`;
+  }
+  if (style === 'hex') {
+    const w = isPrimary ? 32 : 24;
+    const path = `M ${-w} 0 L ${-w/2} ${-w*0.866} L ${w/2} ${-w*0.866} L ${w} 0 L ${w/2} ${w*0.866} L ${-w/2} ${w*0.866} Z`;
+    return `
+      <g class="${cls}" data-id="${n.id}" transform="translate(${x},${y})">
+        <path d="${path}" fill="var(--c)" stroke="#fff" stroke-width="2"/>
+        <text y="4" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">${n.type[0]}</text>
+        <text y="${w + 14}" text-anchor="middle" class="node-label" fill="var(--ink)">${n.label}</text>
+        ${n.sublabel ? `<text y="${w + 27}" text-anchor="middle" class="node-sublabel">${n.sublabel}</text>` : ''}
+      </g>`;
+  }
+  if (style === 'minimal') {
+    return `
+      <g class="${cls}" data-id="${n.id}" transform="translate(${x},${y})">
+        <circle r="${isPrimary ? 8 : 5}" fill="var(--c)"/>
+        ${isPrimary ? `<circle r="14" fill="none" stroke="var(--c)" stroke-width="1" opacity="0.4"/>` : ''}
+        <text y="-12" text-anchor="middle" class="node-label" fill="var(--ink)" font-weight="600">${n.label}</text>
+        ${n.sublabel ? `<text y="22" text-anchor="middle" class="node-sublabel">${n.sublabel}</text>` : ''}
+      </g>`;
+  }
+  if (style === 'badge') {
+    const w = (n.label.length * 5.4) + 32;
+    return `
+      <g class="${cls}" data-id="${n.id}" transform="translate(${x},${y})">
+        <rect x="${-w/2}" y="-12" width="${w}" height="24" rx="12" fill="var(--c)"/>
+        <circle cx="${-w/2 + 12}" cy="0" r="5" fill="#fff" opacity="0.4"/>
+        <text x="${-w/2 + 22}" y="4" font-size="11" fill="#fff" font-weight="600">${n.label}</text>
+      </g>`;
+  }
+  // default: card
+  const w = Math.max(110, n.label.length * 6.5 + 28);
+  const h = n.sublabel ? 38 : 28;
+  return `
+    <g class="${cls}" data-id="${n.id}" transform="translate(${x},${y})">
+      <rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="6" fill="var(--bg-elev)" stroke="var(--c)" stroke-width="${isPrimary ? 3 : 1.5}"/>
+      <rect x="${-w/2}" y="${-h/2}" width="6" height="${h}" rx="3" fill="var(--c)"/>
+      <text x="${-w/2 + 14}" y="${n.sublabel ? -3 : 4}" font-size="11" font-weight="600" fill="var(--ink)">${n.label}</text>
+      ${n.sublabel ? `<text x="${-w/2 + 14}" y="11" class="node-sublabel">${n.sublabel}</text>` : ''}
+    </g>`;
+}
+
+function renderGraph() {
+  if (!graphData) return;
+  simulate(graphData.nodes, graphData.edges, 380);
+  drawGraph();
+}
+
+function drawGraph() {
+  const edgesSvg = graphData.edges.map(e => {
+    const a = positions[e.source], b = positions[e.target];
+    if (!a || !b) return '';
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    return `
+      <g>
+        <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--line-strong)" stroke-width="1.2"/>
+        <text x="${mx}" y="${my - 4}" text-anchor="middle" font-size="9" fill="var(--ink-3)" font-family="JetBrains Mono">${e.label}</text>
+      </g>`;
+  }).join('');
+  const nodesSvg = graphData.nodes.map(n => {
+    const p = positions[n.id];
+    return nodeShape(n, p.x, p.y);
+  }).join('');
+  svg.innerHTML = `
+    <g class="edges">${edgesSvg}</g>
+    <g class="nodes">${nodesSvg}</g>`;
+
+  // Click → dispatch detail (modals or person page). NO drag.
+  svg.querySelectorAll('.nodes > g').forEach(g => {
+    const id = g.dataset.id;
+    g.style.cursor = 'pointer';
+    g.addEventListener('click', e => {
+      e.stopPropagation();
+      const n = graphData.nodes.find(x => x.id === id);
+      if (!n) return;
+      // Update inspector pane
+      const incident = graphData.edges.filter(ed => ed.source === id || ed.target === id).length;
+      document.getElementById('gd-head').textContent = `${n.type} · ${n.label}`;
+      document.getElementById('gd-head').style.background =
+        n.type === 'Person' ? 'var(--vc-violet)' :
+        n.type === 'Vehicle' ? 'var(--vc-sky-deep)' :
+        n.type === 'Location' ? '#4a7a1c' :
+        n.type === 'Officer' ? 'var(--vc-fuchsia)' :
+        n.type === 'Associate' ? 'var(--warning)' : 'var(--vc-sky-deep)';
+      document.getElementById('gd-body').innerHTML = `
+        ${n.sublabel ? `<div class="gd-row"><span>Detail</span><span>${n.sublabel}</span></div>` : ''}
+        <div class="gd-row"><span>Connections</span><span>${incident}</span></div>
+        <div class="gd-row"><span>Type</span><span>${n.type}</span></div>
+        <div style="margin-top:10px; font-size:11px; color:var(--ink-3);">Opening detail…</div>`;
+      // Dispatch to entity-detail
+      const numId = parseInt(String(n.id).split('_')[1]);
+      if (n.type === 'Person' || n.type === 'Associate') CPDDetail.showPerson(numId);
+      else if (n.type === 'Officer') CPDDetail.showOfficer(numId);
+      else if (n.type === 'Vehicle') CPDDetail.showVehicle(numId);
+      else if (n.type === 'Flock') CPDDetail.showFlockScan(numId);
+      else if (n.type === 'Location') CPDDetail.showLocation(n.label);
+    });
+  });
+}
+
+function loadGraph(personId) {
+  positions = {};
+  graphData = CPD.personGraph(personId);
+  document.getElementById('graph-subject').textContent = `${graphData.person.first_name} ${graphData.person.last_name}`;
+  renderGraph();
+}
+
+// === Pan (drag empty space) ===
+let panning = false, panStart = null;
+svg.addEventListener('mousedown', e => {
+  if (e.target === svg || e.target.tagName === 'g' && e.target.classList.contains('edges')) {
+    panning = true;
+    panStart = { x: e.clientX, y: e.clientY, vx: viewBox.x, vy: viewBox.y };
+    svg.style.cursor = 'grabbing';
+  }
+});
+window.addEventListener('mousemove', e => {
+  if (!panning) return;
+  const rect = svg.getBoundingClientRect();
+  viewBox.x = panStart.vx - (e.clientX - panStart.x) / rect.width * viewBox.w;
+  viewBox.y = panStart.vy - (e.clientY - panStart.y) / rect.height * viewBox.h;
+  applyVB();
+});
+window.addEventListener('mouseup', () => { panning = false; svg.style.cursor = 'grab'; });
+
+// === Zoom — always centered on the graph center (VB_BASE/2), not cursor ===
+function zoom(factor) {
+  const cx = VB_BASE.w / 2, cy = VB_BASE.h / 2;
+  const newW = Math.max(200, Math.min(VB_BASE.w * 4, viewBox.w * factor));
+  const newH = Math.max(120, Math.min(VB_BASE.h * 4, viewBox.h * factor));
+  // Keep the same point (graph center) at the center of the visible area
+  viewBox.x = cx - newW / 2;
+  viewBox.y = cy - newH / 2;
+  viewBox.w = newW;
+  viewBox.h = newH;
+  applyVB();
+}
+svg.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoom(e.deltaY > 0 ? 1.12 : 0.88);
+}, { passive: false });
+
+document.getElementById('zoom-in').onclick = () => zoom(0.85);
+document.getElementById('zoom-out').onclick = () => zoom(1.18);
+document.getElementById('recenter').onclick = () => {
+  viewBox = { x: 0, y: 0, w: VB_BASE.w, h: VB_BASE.h };
+  applyVB();
+  positions = {};
+  renderGraph();
+};
+document.getElementById('expand-all').onclick = () => { positions = {}; renderGraph(); };
+
+// On node-style change: re-run separation (no full re-sim) and redraw
+window.addEventListener('cpd-tweaks', () => {
+  if (!graphData) return;
+  reflowSeparation(graphData.nodes);
+  drawGraph();
+});
+
+loadGraph(101);
+</script>
+<script src="shared/tweaks-host.js"></script>
+</body>
+</html>

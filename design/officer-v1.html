@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Officer Dashboard · Concord PD Single Pane</title>
+<link rel="stylesheet" href="shared/brand.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+<style>
+  .officer-grid {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: var(--pad-lg);
+    padding: var(--pad-lg);
+    align-items: start;
+    max-width: 1480px;
+    margin: 0 auto;
+  }
+  /* Omnibar */
+  .omni-wrap {
+    grid-column: 1 / -1;
+    background: linear-gradient(180deg, var(--bg-elev) 0%, var(--bg-sunken) 100%);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 22px 24px;
+    position: relative;
+  }
+  .omni-wrap .eyebrow { margin-bottom: 10px; }
+  .omni {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--bg-elev);
+    border: 2px solid var(--primary);
+    border-radius: 10px;
+    padding: 10px 14px;
+    box-shadow: 0 4px 14px rgba(15,15,58,0.08);
+  }
+  .omni svg { flex-shrink: 0; }
+  .omni input {
+    flex: 1; border: none; outline: none; background: transparent;
+    font-size: 18px; color: var(--ink); font-family: var(--sans);
+  }
+  .omni .k-hint { color: var(--ink-3); font-size: 11px; }
+  .omni-results {
+    margin-top: 14px;
+    background: var(--bg-elev);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .omni-row {
+    display: grid;
+    grid-template-columns: 80px 1fr auto;
+    gap: 14px; align-items: center;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+    transition: background 80ms;
+  }
+  .omni-row:last-child { border-bottom: none; }
+  .omni-row:hover, .omni-row.active { background: color-mix(in oklab, var(--secondary) 12%, transparent); }
+  .omni-row .type-badge {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    padding: 3px 8px; border-radius: 4px; text-align: center;
+  }
+  .type-person { background: color-mix(in oklab, var(--vc-violet) 18%, transparent); color: var(--vc-violet); }
+  .type-vehicle { background: color-mix(in oklab, var(--vc-sky) 22%, transparent); color: var(--vc-sky-deep); }
+  .type-citation { background: color-mix(in oklab, var(--vc-green) 30%, transparent); color: #4a7a1c; }
+  .type-arrest { background: color-mix(in oklab, var(--vc-fuchsia) 18%, transparent); color: var(--vc-fuchsia); }
+  [data-theme="dark"] .type-person, [data-theme="dark"] .type-vehicle, [data-theme="dark"] .type-citation, [data-theme="dark"] .type-arrest { color: var(--ink); }
+
+  /* Person 360 */
+  .dossier { display: flex; flex-direction: column; gap: var(--pad-lg); }
+  .dossier-head {
+    display: grid;
+    grid-template-columns: 96px 1fr auto;
+    gap: 18px;
+    padding: 22px;
+    background: linear-gradient(135deg, var(--vc-violet) 0%, var(--vc-violet-3) 100%);
+    border-radius: 14px;
+    color: #fff;
+  }
+  [data-theme="dark"] .dossier-head { background: linear-gradient(135deg, #14143a 0%, #07071a 100%); border: 1px solid var(--line); }
+  .mug {
+    width: 96px; height: 120px; border-radius: 8px;
+    background: linear-gradient(180deg, #2a2a6e 0%, #0f0f3a 100%);
+    display: grid; place-items: center;
+    color: rgba(255,255,255,0.4); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+    border: 1px solid rgba(255,255,255,0.16);
+  }
+  .mug svg { width: 60%; height: 60%; opacity: 0.5; }
+  .dossier-head h2 {
+    font-family: var(--display); font-size: 32px; margin: 0 0 4px; letter-spacing: -0.01em;
+  }
+  .dossier-head .meta-row { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: rgba(255,255,255,0.7); }
+  .dossier-head .meta-row strong { color: #fff; font-weight: 600; }
+  .dossier-head .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .dossier-head .badge.alert {
+    background: var(--vc-fuchsia); color: #fff; border-color: var(--vc-fuchsia);
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(230, 0, 126, 0.4); }
+    50% { box-shadow: 0 0 0 8px rgba(230, 0, 126, 0); }
+  }
+  .quick-actions {
+    display: flex; flex-direction: column; gap: 6px; min-width: 160px;
+  }
+  .quick-actions button {
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.18);
+    color: #fff;
+    font-size: 12px; text-align: left;
+    padding: 8px 12px; border-radius: 6px; cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .quick-actions button:hover { background: rgba(255,255,255,0.18); }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: var(--pad); }
+  .tabs button {
+    background: none; border: none; padding: 12px 18px;
+    font-family: var(--sans); font-size: 13px; font-weight: 500;
+    color: var(--ink-3); cursor: pointer; border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .tabs button.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+  /* Timeline */
+  .timeline { position: relative; padding: 4px 0 4px 28px; }
+  .timeline::before {
+    content: ''; position: absolute; left: 8px; top: 14px; bottom: 14px;
+    width: 2px; background: var(--line);
+  }
+  .tl-item {
+    position: relative;
+    padding: 12px 16px;
+    background: var(--bg-elev);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    margin-bottom: 10px;
+  }
+  .tl-item::before {
+    content: ''; position: absolute; left: -25px; top: 18px;
+    width: 14px; height: 14px; border-radius: 999px;
+    background: var(--bg); border: 3px solid var(--primary);
+  }
+  .tl-item.t-arrest::before { border-color: var(--vc-fuchsia); }
+  .tl-item.t-citation::before { border-color: var(--vc-green); }
+  .tl-item.t-flock::before { border-color: var(--vc-sky); }
+  .tl-item.t-evidence::before { border-color: var(--warning); }
+
+  .tl-head {
+    display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px;
+  }
+  .tl-head .when {
+    font-family: var(--mono); font-size: 11px; color: var(--ink-3);
+  }
+  .tl-head .label {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  }
+  .tl-arrest .label { color: var(--vc-fuchsia); }
+  .tl-citation .label { color: #4a7a1c; }
+  .tl-flock .label { color: var(--vc-sky-deep); }
+  .tl-evidence .label { color: var(--warning); }
+  [data-theme="dark"] .tl-arrest .label, [data-theme="dark"] .tl-flock .label, [data-theme="dark"] .tl-citation .label, [data-theme="dark"] .tl-evidence .label { filter: brightness(1.5); }
+  .tl-title { font-weight: 600; font-size: 14px; }
+  .tl-body { font-size: 12.5px; color: var(--ink-2); margin-top: 4px; line-height: 1.5; }
+  .tl-meta { display: flex; gap: 14px; margin-top: 8px; font-size: 11.5px; color: var(--ink-3); flex-wrap: wrap; }
+  .tl-meta span { display: inline-flex; align-items: center; gap: 4px; }
+
+  /* Evidence grid */
+  .evidence-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px;
+  }
+  .ev-card {
+    background: var(--bg-elev); border: 1px solid var(--line); border-radius: 8px;
+    overflow: hidden; cursor: pointer;
+    transition: border-color 120ms;
+  }
+  .ev-card:hover { border-color: var(--secondary); }
+  .ev-thumb {
+    aspect-ratio: 16/9;
+    background: #000;
+    position: relative;
+    display: grid; place-items: center;
+    color: rgba(255,255,255,0.5);
+    background-image: linear-gradient(135deg, #1a1a4f 0%, #0a0a24 100%);
+  }
+  .ev-thumb::before {
+    content: ''; position: absolute; inset: 0;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0, rgba(255,255,255,0.02) 1px, transparent 1px, transparent 4px);
+  }
+  .ev-thumb .play {
+    width: 36px; height: 36px; border-radius: 999px;
+    background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.25);
+    display: grid; place-items: center; backdrop-filter: blur(4px); z-index: 1;
+  }
+  .ev-thumb .play::after {
+    content: ''; width: 0; height: 0;
+    border-left: 10px solid #fff; border-top: 6px solid transparent; border-bottom: 6px solid transparent;
+    margin-left: 3px;
+  }
+  .ev-thumb .ts {
+    position: absolute; bottom: 6px; right: 8px;
+    font-family: var(--mono); font-size: 10px; color: rgba(255,255,255,0.85);
+    background: rgba(0,0,0,0.5); padding: 2px 6px; border-radius: 3px; z-index: 1;
+  }
+  .ev-thumb .live {
+    position: absolute; top: 6px; left: 8px;
+    font-size: 9px; color: #fff; background: var(--vc-fuchsia); padding: 2px 6px;
+    border-radius: 3px; font-weight: 700; letter-spacing: 0.08em; z-index: 1;
+  }
+  .ev-meta { padding: 8px 10px; font-size: 11.5px; }
+  .ev-meta .case { font-family: var(--mono); color: var(--ink-3); font-size: 10px; margin-bottom: 2px; }
+
+  /* Right rail */
+  .rail { display: flex; flex-direction: column; gap: var(--pad-lg); position: sticky; top: var(--pad-lg); }
+  .map { height: 280px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+  .leaflet-container { background: var(--bg-sunken); font-family: var(--sans); }
+
+  .alerts li {
+    list-style: none; padding: 10px 0; border-top: 1px solid var(--line);
+    display: flex; gap: 10px; align-items: flex-start;
+  }
+  .alerts li:first-child { border-top: none; padding-top: 0; }
+  .alerts .pulse { width: 8px; height: 8px; border-radius: 999px; margin-top: 5px; flex-shrink: 0; }
+  .alerts .a-text { font-size: 12.5px; }
+  .alerts .a-text strong { display: block; }
+  .alerts .a-text small { color: var(--ink-3); font-family: var(--mono); }
+
+  /* Modal */
+  .modal-back { position: fixed; inset: 0; background: rgba(7,7,26,0.7); display: none; align-items: center; justify-content: center; z-index: 9999; backdrop-filter: blur(4px); }
+  .modal-back.open { display: flex; }
+  .modal {
+    width: min(900px, 92vw); background: var(--bg-elev); border: 1px solid var(--line);
+    border-radius: 12px; overflow: hidden;
+  }
+  .modal-head { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  .modal-head h3 { margin: 0; font-size: 14px; }
+  .modal-head .close { margin-left: auto; background: none; border: none; color: var(--ink-3); cursor: pointer; font-size: 20px; }
+  .modal-vid { aspect-ratio: 16/9; background: #000; display: grid; place-items: center; color: #fff; position: relative; }
+  .modal-vid .scrubber { position: absolute; left: 18px; right: 18px; bottom: 18px; height: 4px; background: rgba(255,255,255,0.25); border-radius: 2px; }
+  .modal-vid .scrubber::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 38%; background: var(--vc-fuchsia); border-radius: 2px; }
+  .modal-meta { padding: 14px 18px; font-size: 12px; color: var(--ink-2); display: flex; gap: 18px; flex-wrap: wrap; }
+  .modal-meta strong { color: var(--ink); }
+
+  @media (max-width: 1100px) {
+    .officer-grid { grid-template-columns: 1fr; }
+    .rail { position: static; }
+  }
+</style>
+</head>
+<body>
+<div id="appbar-mount"></div>
+
+<div class="officer-grid">
+  <div class="omni-wrap">
+    <div class="eyebrow">Global Search · Mark43 · Crossroads · FLOCK · Evidence.com</div>
+    <div class="omni">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--ink-3);"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="omni-input" placeholder="Search by name, plate, address, offense…" autocomplete="off"/>
+      <span class="k-hint"><span class="k">⌘</span> <span class="k">K</span></span>
+    </div>
+    <div id="omni-results" class="omni-results"></div>
+  </div>
+
+  <section class="dossier">
+    <div class="dossier-head">
+      <div class="mug">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>
+      </div>
+      <div>
+        <div style="font-size:11px; opacity:0.65; letter-spacing:0.12em; text-transform:uppercase; margin-bottom:4px;" id="d-eyebrow">Subject · CR-2024-04188</div>
+        <h2 id="d-name">Damian Hollander</h2>
+        <div class="meta-row">
+          <span>DOB <strong id="d-dob">—</strong></span>
+          <span>Age <strong id="d-age">—</strong></span>
+          <span>Sex <strong>M</strong></span>
+          <span>Address <strong id="d-addr">—</strong></span>
+        </div>
+        <div class="badges" id="d-badges"></div>
+      </div>
+      <div class="quick-actions">
+        <button>📞 Run wants &amp; warrants</button>
+        <button>🪪 Run DMV</button>
+        <button>📍 Pin to map</button>
+        <button>📌 Add to BOLO</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>Activity timeline</h3>
+        <span class="badge badge-info" id="t-count">— events</span>
+        <div style="margin-left:auto; display:flex; gap:8px;">
+          <button class="btn btn-sm" data-tl-filter="all">All</button>
+          <button class="btn btn-sm" data-tl-filter="arrest">Arrests</button>
+          <button class="btn btn-sm" data-tl-filter="citation">Citations</button>
+          <button class="btn btn-sm" data-tl-filter="flock_scan">FLOCK</button>
+        </div>
+      </div>
+      <div class="card-pad">
+        <div id="timeline" class="timeline"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>Linked evidence · Evidence.com</h3>
+        <span class="badge" id="ev-count">— clips</span>
+        <a href="#" style="margin-left:auto; font-size:12px; color:var(--secondary);">Open in Evidence.com →</a>
+      </div>
+      <div class="card-pad">
+        <div id="evidence" class="evidence-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="rail">
+    <div class="card">
+      <div class="card-head"><h3>FLOCK proximity · 14 days</h3></div>
+      <div id="map" class="map"></div>
+      <div style="padding:10px 16px; font-size:11px; color:var(--ink-3); display:flex; gap:14px;">
+        <span><span class="dot dot-warrant"></span> Warrant hit</span>
+        <span><span class="dot dot-stolen"></span> Stolen</span>
+        <span><span class="dot dot-info"></span> Read</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Active alerts</h3><span class="badge badge-danger" style="margin-left:auto;">3 active</span></div>
+      <div class="card-pad" style="padding-top:10px;">
+        <ul class="alerts" style="margin:0; padding:0;">
+          <li>
+            <span class="pulse" style="background:var(--vc-fuchsia); box-shadow:0 0 0 4px rgba(230,0,126,0.18);"></span>
+            <div class="a-text"><strong>Active warrant — Failure to Appear</strong>Filed 04/12/26 · Issued by Hon. R. Mendez<small>WARRANT-2026-0418</small></div>
+          </li>
+          <li>
+            <span class="pulse" style="background:var(--warning);"></span>
+            <div class="a-text"><strong>Subject is on probation</strong>Search clause active · expires 11/2026<small>PROB-2024-0993</small></div>
+          </li>
+          <li>
+            <span class="pulse" style="background:var(--vc-sky);"></span>
+            <div class="a-text"><strong>Vehicle 8KZX449 last scanned</strong>FLOCK-CON-04 · Galindo S/B · 2h 22m ago<small>FLOCK · auto-flag</small></div>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Known associates</h3></div>
+      <div class="card-pad" style="padding-top:8px;">
+        <div id="assoc-list"></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div class="modal-back" id="modal" role="dialog">
+  <div class="modal">
+    <div class="modal-head">
+      <span class="dot dot-warrant"></span>
+      <h3 id="mod-title">Bodycam · Ofc. Reyes</h3>
+      <button class="close" onclick="document.getElementById('modal').classList.remove('open')">×</button>
+    </div>
+    <div class="modal-vid">
+      <div style="text-align:center; opacity:0.7;">
+        <div style="font-family:var(--mono); font-size:10px; letter-spacing:0.2em; margin-bottom:8px;">▶ EVIDENCE.COM · STREAMING</div>
+        <div style="font-family:var(--display); font-size:24px;">CASE-2026-04188</div>
+      </div>
+      <div class="scrubber"></div>
+    </div>
+    <div class="modal-meta">
+      <span>Duration · <strong>30:44</strong></span>
+      <span>Officer · <strong>Reyes (412-088)</strong></span>
+      <span>Uploaded · <strong>Apr 28, 2026</strong></span>
+      <span>Chain of custody · <strong>Verified</strong></span>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="shared/mock-data.js"></script>
+<script src="shared/appbar.js"></script>
+<script>
+document.getElementById('appbar-mount').innerHTML = CPDChrome.renderAppbar('officer');
+CPDChrome.startClock();
+
+const PERSON_ID = 101; // default subject
+function renderDossier(personId) {
+  const data = CPD.person360(personId);
+  if (!data) return;
+  const p = data.person;
+  document.getElementById('d-name').textContent = `${p.first_name} ${p.last_name}`;
+  document.getElementById('d-dob').textContent = new Date(p.dob).toLocaleDateString();
+  document.getElementById('d-age').textContent = CPD.fmtAge(p.dob);
+  document.getElementById('d-addr').textContent = p.address;
+  const badges = document.getElementById('d-badges');
+  badges.innerHTML = '';
+  (p.warrants || []).forEach(w => badges.innerHTML += `<span class="badge alert">⚠ ${w}</span>`);
+  if ((p.warrants || []).length === 0) badges.innerHTML += `<span class="badge badge-positive">✓ No active warrants</span>`;
+  if (p.threat_level >= 2) badges.innerHTML += `<span class="badge badge-warn">Threat level ${p.threat_level}</span>`;
+  badges.innerHTML += `<span class="badge">Probation · search clause</span>`;
+  badges.innerHTML += `<span class="badge">${data.timeline.length} prior contacts</span>`;
+
+  // Timeline
+  const tl = document.getElementById('timeline');
+  tl.innerHTML = '';
+  document.getElementById('t-count').textContent = `${data.timeline.length} events`;
+  data.timeline.forEach(ev => {
+    const cls = ev.event_type === 'arrest' ? 't-arrest tl-arrest' :
+                ev.event_type === 'citation' ? 't-citation tl-citation' :
+                ev.event_type === 'flock_scan' ? 't-flock tl-flock' : 't-evidence tl-evidence';
+    const label = ev.event_type === 'arrest' ? 'Mark43 · Arrest' :
+                  ev.event_type === 'citation' ? 'Crossroads · Citation' :
+                  ev.event_type === 'flock_scan' ? 'FLOCK · ALPR scan' : 'Evidence.com · Bodycam';
+    let title = '', body = '', meta = '';
+    if (ev.event_type === 'arrest') {
+      title = `${ev.offense_code} — ${({ '23152 VC':'DUI', '245 PC':'Assault w/ Deadly Weapon', '459 PC':'Burglary', '11350 HS':'Possession – Controlled Substance', '10-50':'Wanted Person', '10-43':'Warrant Service' })[ev.offense_code] || 'Booking'}`;
+      body = ev.narrative;
+      meta = `<span>👮 Ofc. ${ev.officer.last_name} · ${ev.officer.badge_number}</span><span>📁 BK-${ev.id}</span>`;
+    } else if (ev.event_type === 'citation') {
+      title = `${ev.violation_type} — ${ev.location}`;
+      body = `Driver cited; vehicle impounded if applicable. Citation number CR-${ev.id}.`;
+      meta = `<span>👮 Ofc. ${ev.officer.last_name}</span><span>🚗 ${ev.vehicle.license_plate} · ${ev.vehicle.make} ${ev.vehicle.model}</span>`;
+    } else if (ev.event_type === 'flock_scan') {
+      title = `Plate ${ev.vehicle?.license_plate || ''} · ${ev.camera}`;
+      body = ev.hit_type === 'none' ? 'Routine read · no hotlist match.' : `Hotlist hit: ${ev.hit_type.replace(/_/g,' ')} — auto-alert dispatched.`;
+      meta = `<span>📡 ${ev.lat?.toFixed(4)}, ${ev.lng?.toFixed(4)}</span>`;
+    } else if (ev.event_type === 'evidence_video') {
+      title = `Bodycam upload · ${Math.floor(ev.duration_seconds/60)}m ${ev.duration_seconds%60}s`;
+      body = `Linked to arrest BK-${ev.arrest_id}. Chain of custody verified.`;
+      meta = `<span>👮 Ofc. ${ev.officer.last_name}</span><span>🎬 EV-${ev.id}</span>`;
+    }
+    tl.innerHTML += `
+      <div class="tl-item ${cls}" data-type="${ev.event_type}">
+        <div class="tl-head">
+          <span class="when">${CPD.fmtDate(ev.timestamp)} · ${CPD.fmtTime(ev.timestamp)}</span>
+          <span class="label">${label}</span>
+        </div>
+        <div class="tl-title">${title}</div>
+        <div class="tl-body">${body}</div>
+        <div class="tl-meta">${meta}</div>
+      </div>`;
+  });
+
+  // Evidence
+  const evList = data.timeline.filter(e => e.event_type === 'evidence_video');
+  document.getElementById('ev-count').textContent = `${evList.length} clips`;
+  const ev = document.getElementById('evidence');
+  ev.innerHTML = evList.map((e, i) => `
+    <div class="ev-card" onclick="openModal('${e.id}')">
+      <div class="ev-thumb">
+        ${i === 0 ? '<span class="live">LATEST</span>' : ''}
+        <div class="play"></div>
+        <span class="ts">${Math.floor(e.duration_seconds/60)}:${String(e.duration_seconds%60).padStart(2,'0')}</span>
+      </div>
+      <div class="ev-meta">
+        <div class="case">EV-${e.id} · BK-${e.arrest_id}</div>
+        <div><strong>Ofc. ${e.officer.last_name}</strong></div>
+        <div style="color:var(--ink-3);">${CPD.fmtDate(e.timestamp).split(',')[0]}</div>
+      </div>
+    </div>`).join('');
+
+  // Associates
+  const assoc = document.getElementById('assoc-list');
+  const others = CPD.persons.filter(x => x.id !== personId).slice(0, 4);
+  assoc.innerHTML = others.map(p => `
+    <div style="display:flex; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line);">
+      <div style="width:30px; height:30px; border-radius:999px; background:var(--bg-sunken); display:grid; place-items:center; font-weight:600; font-size:11px; color:var(--ink-2);">${p.first_name[0]}${p.last_name[0]}</div>
+      <div style="flex:1; font-size:12.5px;">
+        <div style="font-weight:600;">${p.first_name} ${p.last_name}</div>
+        <div style="color:var(--ink-3); font-size:11px;">DOB ${new Date(p.dob).toLocaleDateString()} · ${(p.warrants||[]).length ? '<span style="color:var(--danger)">Active warrant</span>' : 'No warrants'}</div>
+      </div>
+      <a href="#" style="font-size:11px; color:var(--secondary);">View →</a>
+    </div>`).join('');
+
+  // Map
+  if (window._map) window._map.remove();
+  const m = L.map('map', { zoomControl: false, attributionControl: false }).setView([CPD.concordCenter.lat, CPD.concordCenter.lng], 13);
+  window._map = m;
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png').addTo(m);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png', { opacity: 0.7 }).addTo(m);
+  data.timeline.filter(e => e.event_type === 'flock_scan').forEach(e => {
+    const color = e.hit_type === 'warrant' ? '#c1185a' : e.hit_type === 'stolen' ? '#e6007e' : '#4cb4e7';
+    L.circleMarker([e.lat, e.lng], { radius: 7, color, fillColor: color, fillOpacity: 0.55, weight: 2 })
+      .bindTooltip(`${e.camera}<br>${e.hit_type}`, { direction: 'top' })
+      .addTo(m);
+  });
+  // Subject home
+  L.marker([CPD.concordCenter.lat - 0.005, CPD.concordCenter.lng + 0.002], {
+    icon: L.divIcon({ className: '', html: '<div style="width:14px;height:14px;border-radius:50%;background:#1a1a4f;border:3px solid #fff;box-shadow:0 0 0 2px #1a1a4f"></div>' })
+  }).bindTooltip('Subject residence').addTo(m);
+}
+
+function openModal(id) {
+  document.getElementById('modal').classList.add('open');
+}
+
+// Omnibar
+const input = document.getElementById('omni-input');
+const results = document.getElementById('omni-results');
+function renderResults(q) {
+  const r = CPD.search(q).slice(0, 6);
+  if (!q) { results.innerHTML = ''; return; }
+  if (r.length === 0) { results.innerHTML = `<div style="padding:18px; color:var(--ink-3); font-size:13px;">No matches across Mark43 · Crossroads · FLOCK · Evidence.com</div>`; return; }
+  results.innerHTML = r.map((row, i) => {
+    let title = '', sub = '';
+    if (row.type === 'person') { title = row.name; sub = `DOB ${new Date(row.dob).toLocaleDateString()} · ${row.warrants ? '<span style="color:var(--danger);">⚠ Active warrant</span>' : 'No warrants'}`; }
+    else if (row.type === 'vehicle') { title = `${row.license_plate}`; sub = `${row.color || ''} ${row.details}`; }
+    else if (row.type === 'citation') { title = `${row.violation_type} — ${row.location}`; sub = CPD.fmtDate(row.date); }
+    else if (row.type === 'arrest') { title = `${row.offense_code} — ${row.narrative.slice(0, 70)}…`; sub = CPD.fmtDate(row.date); }
+    return `<div class="omni-row ${i === 0 ? 'active' : ''}" onclick="${row.type === 'person' ? `renderDossier(${row.id})` : ''}">
+      <div class="type-badge type-${row.type}">${row.type}</div>
+      <div><div style="font-weight:600; font-size:13px;">${title}</div><div style="font-size:11.5px; color:var(--ink-3);">${sub}</div></div>
+      <div style="font-size:11px; color:var(--ink-3); font-family:var(--mono);">↵ open</div>
+    </div>`;
+  }).join('');
+}
+input.addEventListener('input', e => renderResults(e.target.value));
+input.addEventListener('focus', () => { if (!input.value) input.value = 'Hollander'; renderResults(input.value); });
+document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); input.focus(); input.select(); } });
+
+// Timeline filter
+document.querySelectorAll('[data-tl-filter]').forEach(b => {
+  b.addEventListener('click', () => {
+    const f = b.dataset.tlFilter;
+    document.querySelectorAll('.tl-item').forEach(item => {
+      item.style.display = (f === 'all' || item.dataset.type === f) ? '' : 'none';
+    });
+  });
+});
+
+renderDossier(PERSON_ID);
+input.value = 'Hollander';
+renderResults('Hollander');
+</script>
+<script>
+  // re-init map after leaflet loads
+  if (typeof L !== 'undefined') renderDossier(PERSON_ID);
+</script>
+<script src="shared/tweaks-host.js"></script>
+</body>
+</html>
