@@ -1,0 +1,12 @@
+.login-shell {
+  min-height: calc(100vh - 56px);
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #0f0f3a 0%, #1a1a4f 50%, #0a0a24 100%);
+  margin: -24px;  /* counter the workspace padding so gradient fills */
+  padding: 24px;
+}
+.login-card {
+  width: min(440px, 92vw);
+  background: var(--bg-elev);
+}
