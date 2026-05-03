@@ -18,15 +18,27 @@ Unified intelligence platform for Concord Police Department, federating Mark43 (
 
 ## Quickstart (local development)
 
+**Prerequisites:** Python 3.12+ (with `python3-venv`), Node 20+, npm, Docker (only for `docker build`).
+
 ```bash
-make install    # creates backend/.venv and runs npm install
-make seed       # generates backend/data/concord_pd_dummy_data.db
-make dev        # uvicorn (:8000) + next dev (:3000) in parallel
+npm install     # creates backend/.venv, installs Python + frontend deps, seeds DB (idempotent)
+npm run dev     # spawns uvicorn (:8000) + next dev (:3000) and opens the browser
 ```
 
-Open <http://localhost:3000>. Sign in with one of the demo accounts below.
+That's it. The `postinstall` hook handles the Python venv, `pip install -r backend/requirements.txt`, `cd frontend && npm install`, and `python -m seed --reset` if the DB doesn't exist yet. Re-running `npm install` is safe (every step is idempotent).
 
-Run tests: `make test` (59 backend pytest cases).
+`npm run dev` orchestrates both servers via `concurrently` and uses `wait-on` + `open-cli` to launch <http://localhost:3000> in your default browser once the frontend is ready. Ctrl-C kills everything.
+
+Other npm scripts:
+```bash
+npm run seed       # force-regenerate backend/data/concord_pd_dummy_data.db
+npm run test       # run pytest (59 backend tests)
+npm run smoke      # exercise all 12 API endpoints against the running backend
+```
+
+Sign in with one of the demo accounts below.
+
+> **Alternate (Make-based) flow:** `make install && make seed && make dev` works too — same outcome, no browser auto-open.
 
 ## Demo Credentials
 

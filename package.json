@@ -1,0 +1,21 @@
+{
+  "name": "concord-single-pane",
+  "version": "0.6.0",
+  "private": true,
+  "description": "Concord PD Single Pane POC — Next.js (Amplify) + FastAPI (App Runner)",
+  "scripts": {
+    "postinstall": "node scripts/setup.mjs",
+    "dev": "concurrently -n backend,frontend,open -c blue,magenta,green --kill-others-on-fail \"npm:dev:backend\" \"npm:dev:frontend\" \"npm:dev:open\"",
+    "dev:backend": "cd backend && .venv/bin/uvicorn app.main:app --reload --port 8000",
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:open": "wait-on http://localhost:3000 -t 60000 && open-cli http://localhost:3000",
+    "seed": "cd backend && .venv/bin/python -m seed --reset",
+    "test": "cd backend && .venv/bin/pytest -q",
+    "smoke": "scripts/smoke.sh"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "open-cli": "^8.0.0",
+    "wait-on": "^8.0.1"
+  }
+}
