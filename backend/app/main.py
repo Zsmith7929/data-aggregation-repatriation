@@ -1,10 +1,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from . import __version__
 from .config import get_settings
 from .routers import auth, search, person, vehicle, officer, flock, activity, dashboard, graph, export
 
 settings = get_settings()
-app = FastAPI(title="Concord PD Single Pane API", version="0.6.0")
+app = FastAPI(title="Concord PD Single Pane API", version=__version__)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -25,4 +26,4 @@ app.include_router(export.router, prefix="/api", tags=["export"])
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "version": "0.6.0"}
+    return {"status": "ok", "version": __version__}

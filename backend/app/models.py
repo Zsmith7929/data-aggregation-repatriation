@@ -148,7 +148,7 @@ class SearchResultPerson(BaseModel):
     id: int
     name: str
     dob: str
-    warrants: int  # count
+    warrants_count: int
 
 
 class SearchResultVehicle(BaseModel):
