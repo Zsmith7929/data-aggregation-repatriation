@@ -1,0 +1,124 @@
+/* Landing page styles ported from design/index.html */
+.land-shell {
+  background: linear-gradient(180deg, #0f0f3a 0%, #1a1a4f 50%, #0a0a24 100%);
+  color: #fff;
+  min-height: calc(100vh - 56px);
+  margin: -24px;  /* counter workspace padding */
+  padding: 56px 48px 80px;
+}
+.land-shell .land-top {
+  max-width: 1280px;
+  margin: 0 auto 80px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.land-shell .land-brand { display: flex; align-items: center; gap: 14px; }
+.land-shell .land-brand h1 { margin: 0; font-family: var(--display); font-size: 22px; letter-spacing: 0.01em; }
+.land-shell .land-brand small { display: block; font-size: 11px; opacity: 0.6; letter-spacing: 0.18em; text-transform: uppercase; }
+.land-shell .pill-row { display: flex; gap: 10px; font-size: 12px; }
+.land-shell .pill-row .pill {
+  padding: 6px 12px; border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 999px; background: rgba(255,255,255,0.04);
+}
+.land-shell .pill-row .pill .dot { width: 6px; height: 6px; margin-right: 6px; vertical-align: middle; background: var(--vc-green); }
+
+.land-shell .hero {
+  max-width: 1280px; margin: 0 auto 90px;
+  display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 60px; align-items: center;
+}
+.land-shell .hero h2 {
+  font-family: var(--display); font-size: 64px; line-height: 1.02; margin: 0 0 24px;
+  letter-spacing: -0.02em;
+}
+.land-shell .hero h2 em { font-style: italic; color: var(--vc-sky); }
+.land-shell .hero p { font-size: 17px; line-height: 1.6; color: rgba(255,255,255,0.78); max-width: 520px; }
+.land-shell .hero .meta { display: flex; gap: 28px; margin-top: 32px; padding-top: 28px; border-top: 1px solid rgba(255,255,255,0.1); }
+.land-shell .hero .meta div { font-size: 12px; color: rgba(255,255,255,0.6); }
+.land-shell .hero .meta div strong { display: block; font-size: 22px; color: #fff; font-family: var(--display); margin-bottom: 2px; }
+.land-shell .hero-art { aspect-ratio: 1; max-width: 460px; margin-left: auto; position: relative; }
+
+.land-shell .section-eyebrow {
+  max-width: 1280px; margin: 0 auto 28px;
+  display: flex; align-items: baseline; gap: 16px;
+}
+.land-shell .section-eyebrow span:first-child {
+  font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--vc-sky);
+}
+.land-shell .section-eyebrow .rule { flex: 1; height: 1px; background: rgba(255,255,255,0.14); }
+.land-shell .section-eyebrow span:last-child { font-size: 11px; color: rgba(255,255,255,0.5); font-family: var(--mono); }
+
+.land-shell .personas {
+  max-width: 1280px; margin: 0 auto;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px;
+}
+.land-shell .persona-card {
+  position: relative;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 14px;
+  padding: 28px;
+  text-decoration: none; color: inherit;
+  overflow: hidden;
+  transition: background 200ms, transform 200ms, border-color 200ms;
+  display: flex; flex-direction: column; min-height: 360px;
+}
+.land-shell .persona-card:hover {
+  background: rgba(76,180,231,0.08);
+  border-color: var(--vc-sky);
+  transform: translateY(-2px);
+}
+.land-shell .persona-card .num {
+  font-family: var(--display); font-size: 56px; line-height: 1;
+  color: rgba(255,255,255,0.18);
+  position: absolute; top: 22px; right: 26px;
+}
+.land-shell .persona-card h3 {
+  font-family: var(--display); font-size: 28px; margin: 0 0 8px;
+  letter-spacing: -0.01em;
+}
+.land-shell .persona-card .role {
+  font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--vc-sky); margin-bottom: 18px;
+}
+.land-shell .persona-card p { font-size: 13.5px; line-height: 1.55; color: rgba(255,255,255,0.7); margin: 0 0 22px; flex: 1; }
+.land-shell .persona-card .features {
+  list-style: none; padding: 0; margin: 0 0 22px; display: flex; flex-direction: column; gap: 6px;
+  font-size: 12px; color: rgba(255,255,255,0.78);
+}
+.land-shell .persona-card .features li::before {
+  content: '→'; color: var(--vc-green); margin-right: 8px; font-family: var(--mono);
+}
+.land-shell .persona-card .enter {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--vc-sky); margin-top: auto;
+}
+
+.land-shell .sysbar {
+  max-width: 1280px; margin: 56px auto 0;
+  background: rgba(0,0,0,0.3);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 10px;
+  padding: 18px 24px;
+  display: grid; grid-template-columns: repeat(5, 1fr);
+  font-size: 12px;
+}
+.land-shell .sysbar div span { display: block; font-size: 10px; color: rgba(255,255,255,0.45); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 4px; }
+.land-shell .sysbar div strong { font-family: var(--mono); font-size: 14px; color: #fff; font-weight: 500; }
+.land-shell .sysbar div.ok strong::before { content: '●'; color: var(--vc-green); margin-right: 6px; font-size: 10px; }
+.land-shell .sysbar div.warn strong::before { content: '●'; color: var(--vc-fuchsia); margin-right: 6px; font-size: 10px; }
+
+.land-shell footer {
+  max-width: 1280px; margin: 64px auto 0;
+  font-size: 11px; color: rgba(255,255,255,0.4);
+  display: flex; justify-content: space-between; align-items: center;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  padding-top: 20px;
+}
+.land-shell footer .legal { font-family: var(--mono); }
+
+@media (max-width: 900px) {
+  .land-shell .hero { grid-template-columns: 1fr; }
+  .land-shell .personas { grid-template-columns: 1fr; }
+  .land-shell .sysbar { grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .land-shell .hero h2 { font-size: 44px; }
+}
