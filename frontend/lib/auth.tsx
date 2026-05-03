@@ -13,10 +13,15 @@ interface AuthCtx {
 
 const Ctx = createContext<AuthCtx | null>(null);
 
+function personaHome(p: User["persona"]): string {
+  return p === "command" ? "/command" : p === "analyst" ? "/analyst" : "/officer";
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (typeof window === "undefined") { setReady(true); return; }
@@ -34,10 +39,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.localStorage.setItem("cpd_jwt", resp.token);
     }
     setUser(resp.user);
-    const dest = resp.user.persona === "command" ? "/command"
-              : resp.user.persona === "analyst" ? "/analyst"
-              : "/officer";
-    router.push(dest);
     return resp.user;
   };
 
@@ -46,7 +47,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.localStorage.removeItem("cpd_jwt");
     }
     setUser(null);
-    router.push("/login");
+    if (pathname && !pathname.startsWith("/login") && pathname !== "/") {
+      router.push("/login");
+    }
   };
 
   return <Ctx.Provider value={{ user, ready, login, logout }}>{children}</Ctx.Provider>;
@@ -76,10 +79,7 @@ export function RequireAuth({
       return;
     }
     if (roles && !roles.includes(user.persona)) {
-      const dest = user.persona === "command" ? "/command"
-                : user.persona === "analyst" ? "/analyst"
-                : "/officer";
-      router.push(dest);
+      router.push(personaHome(user.persona));
     }
   }, [ready, user, roles, router, pathname]);
 

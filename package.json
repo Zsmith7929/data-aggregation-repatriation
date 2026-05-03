@@ -1,6 +1,6 @@
 {
   "name": "concord-single-pane",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "Concord PD Single Pane POC — Next.js (Amplify) + FastAPI (App Runner)",
   "scripts": {
