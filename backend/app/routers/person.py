@@ -1,48 +1,15 @@
-import json
 import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..db import get_db
 from ..models import (
-    Person360Response, PersonOut, OfficerOut, VehicleOut,
+    Person360Response,
     TimelineArrest, TimelineCitation, TimelineFlock, TimelineEvidence, TimelineEvent,
 )
+from ._helpers import person_out as _person_out, officer_out as _officer_out, vehicle_out as _vehicle_out
 
 router = APIRouter()
-
-
-def _person_out(row) -> PersonOut:
-    return PersonOut(
-        id=row["id"],
-        first_name=row["first_name"],
-        last_name=row["last_name"],
-        dob=row["dob"],
-        address=row["address"],
-        warrants=json.loads(row["warrants"] or "[]"),
-        aliases=json.loads(row["aliases"] or "[]"),
-        threat_level=row["threat_level"] or 1,
-    )
-
-
-def _officer_out(row) -> OfficerOut:
-    return OfficerOut(
-        id=row["id"],
-        first_name=row["first_name"],
-        last_name=row["last_name"],
-        badge_number=row["badge_number"],
-    )
-
-
-def _vehicle_out(row) -> VehicleOut:
-    return VehicleOut(
-        id=row["id"],
-        license_plate=row["license_plate"],
-        make=row["make"],
-        model=row["model"],
-        year=row["year"],
-        color=row["color"],
-    )
 
 
 @router.get("/person/{person_id}/360", response_model=Person360Response)
