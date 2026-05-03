@@ -1,0 +1,25 @@
+version: 1.0
+runtime: docker
+build:
+  commands:
+    build:
+      - echo "Built via Dockerfile"
+run:
+  runtime-version: latest
+  command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+  network:
+    port: 8000
+    env: PORT
+  env:
+    - name: JWT_SECRET
+      value: "REPLACE_WITH_PRODUCTION_SECRET"
+    - name: CORS_ORIGINS
+      value: "https://main.d-AMPLIFY-ID.amplifyapp.com"
+    - name: DEMO_OFFICER_PW
+      value: "demo"
+    - name: DEMO_ANALYST_PW
+      value: "demo"
+    - name: DEMO_CAPTAIN_PW
+      value: "demo"
+    - name: GIT_SHA
+      value: ""
