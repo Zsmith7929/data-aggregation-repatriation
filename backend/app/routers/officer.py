@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..db import get_db
-from ..models import Officer360Response
+from ..models import Officer360Response, OfficerActivityResponse, OfficerActivityRow
 from ._helpers import officer_out, arrest_out, citation_out, evidence_out, vehicle_out
 
 router = APIRouter()
@@ -59,3 +59,26 @@ def officer_360(officer_id: int, db: sqlite3.Connection = Depends(get_db)):
         evidence_videos=evidence_videos,
         peer_co_responders=peers,
     )
+
+
+@router.get("/analytics/officer-activity", response_model=OfficerActivityResponse)
+def officer_activity(period_days: int = 30, db: sqlite3.Connection = Depends(get_db)):
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=period_days)).isoformat()
+    rows = db.execute("""
+        SELECT
+            o.id, o.first_name, o.last_name, o.badge_number,
+            (SELECT COUNT(*) FROM Mark43_Arrests a WHERE a.officer_id = o.id AND a.arrest_date >= ?) AS arrests,
+            (SELECT COUNT(*) FROM Crossroads_Citations c WHERE c.officer_id = o.id AND c.citation_date >= ?) AS citations,
+            (SELECT COUNT(*) FROM Evidence_Video_Metadata e WHERE e.officer_id = o.id AND e.upload_date >= ?) AS videos
+        FROM Officers o
+    """, (cutoff, cutoff, cutoff)).fetchall()
+
+    out: list[OfficerActivityRow] = []
+    for r in rows:
+        compliance = min(100, round((r["videos"] / max(1, r["arrests"])) * 100))
+        out.append(OfficerActivityRow(
+            id=r["id"], first_name=r["first_name"], last_name=r["last_name"], badge_number=r["badge_number"],
+            arrests=r["arrests"], citations=r["citations"], videos=r["videos"], compliance=compliance,
+        ))
+    out.sort(key=lambda r: r.arrests + r.citations, reverse=True)
+    return OfficerActivityResponse(officer_activity=out)
