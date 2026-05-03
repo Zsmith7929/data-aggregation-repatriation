@@ -83,6 +83,7 @@ export default function Omnibar() {
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search by name, plate, address, offense, case #…"
           autoComplete="off"
+          data-omnibar="true"
         />
         <span className="k-hint"><span className="k">⌘</span> <span className="k">K</span></span>
       </div>
