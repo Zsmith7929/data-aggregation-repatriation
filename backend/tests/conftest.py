@@ -10,7 +10,7 @@ from backend.app.seed.users import seed_users
 
 @pytest.fixture
 def db():
-    conn = sqlite3.connect(":memory:")
+    conn = sqlite3.connect(":memory:", check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA_SQL)
     insert_curated(conn)
