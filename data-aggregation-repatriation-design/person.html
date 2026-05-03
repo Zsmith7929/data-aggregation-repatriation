@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Person Dossier · Concord PD Single Pane</title>
+<link rel="stylesheet" href="shared/brand.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+<style>
+  .person-shell {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: var(--pad-lg);
+  }
+  .breadcrumb {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: var(--ink-3);
+    margin-bottom: 18px;
+    font-family: var(--mono);
+  }
+  .breadcrumb a { color: var(--secondary); text-decoration: none; }
+  .breadcrumb a:hover { text-decoration: underline; }
+  .breadcrumb .sep { opacity: 0.5; }
+
+  /* Hero */
+  .person-hero {
+    display: grid;
+    grid-template-columns: 140px 1fr auto;
+    gap: 24px;
+    padding: 28px 30px;
+    background: linear-gradient(135deg, var(--vc-violet) 0%, var(--vc-violet-3) 100%);
+    border-radius: 16px;
+    color: #fff;
+    margin-bottom: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  [data-theme="dark"] .person-hero { background: linear-gradient(135deg, #14143a 0%, #07071a 100%); border: 1px solid var(--line); }
+  .person-hero::after {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(circle at 110% -20%, rgba(76,180,231,0.18) 0%, transparent 60%);
+    pointer-events: none;
+  }
+  .person-mug {
+    width: 140px; height: 170px; border-radius: 10px;
+    background: linear-gradient(180deg, #2a2a6e 0%, #0a0a24 100%);
+    border: 1px solid rgba(255,255,255,0.18);
+    display: grid; place-items: center;
+    color: rgba(255,255,255,0.45);
+    position: relative;
+  }
+  .person-mug svg { width: 70%; height: 70%; opacity: 0.4; }
+  .person-mug::after {
+    content: 'BOOKING PHOTO'; position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+    font-size: 9px; letter-spacing: 0.16em; color: rgba(255,255,255,0.4);
+  }
+  .person-meta-eyebrow {
+    font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase;
+    color: rgba(255,255,255,0.7); margin-bottom: 6px;
+  }
+  .person-name {
+    font-family: var(--display); font-size: 44px; line-height: 1; margin: 0 0 12px;
+    letter-spacing: -0.01em;
+  }
+  .person-aliases { font-size: 13px; color: rgba(255,255,255,0.7); margin-bottom: 16px; font-style: italic; }
+  .person-stats { display: flex; gap: 28px; flex-wrap: wrap; padding: 14px 0; border-top: 1px solid rgba(255,255,255,0.12); border-bottom: 1px solid rgba(255,255,255,0.12); margin-bottom: 14px; }
+  .person-stats div { font-size: 11px; color: rgba(255,255,255,0.6); letter-spacing: 0.06em; text-transform: uppercase; }
+  .person-stats div strong { display: block; font-family: var(--display); font-size: 22px; color: #fff; letter-spacing: 0; text-transform: none; margin-bottom: 2px; }
+  .person-quick-meta { display: flex; gap: 24px; flex-wrap: wrap; font-size: 13px; color: rgba(255,255,255,0.85); }
+  .person-quick-meta div span { display: block; font-size: 10px; color: rgba(255,255,255,0.5); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 2px; }
+
+  .person-actions { display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
+  .person-actions button {
+    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18);
+    color: #fff; font-size: 12px; text-align: left;
+    padding: 9px 14px; border-radius: 6px; cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+    transition: background 100ms;
+  }
+  .person-actions button:hover { background: rgba(255,255,255,0.2); }
+  .person-actions button.primary { background: var(--vc-fuchsia); border-color: var(--vc-fuchsia); }
+  .person-actions button.primary:hover { background: #c1185a; }
+
+  /* Alert banner */
+  .alert-banner {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 20px;
+    background: linear-gradient(90deg, var(--vc-fuchsia) 0%, #c1185a 100%);
+    color: #fff;
+    border-radius: 10px;
+    margin-bottom: 20px;
+    font-size: 14px;
+  }
+  .alert-banner .alert-icon {
+    width: 32px; height: 32px; border-radius: 999px;
+    background: rgba(255,255,255,0.18);
+    display: grid; place-items: center;
+    font-weight: 700;
+    flex-shrink: 0;
+    animation: alertpulse 1.6s ease-in-out infinite;
+  }
+  @keyframes alertpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0.4); } 50% { box-shadow: 0 0 0 8px rgba(255,255,255,0); } }
+  .alert-banner strong { font-weight: 700; }
+
+  /* Layout */
+  .person-grid { display: grid; grid-template-columns: 1fr 380px; gap: 20px; align-items: start; }
+  .person-main { display: flex; flex-direction: column; gap: 20px; }
+  .person-rail { display: flex; flex-direction: column; gap: 20px; position: sticky; top: 80px; }
+
+  /* Section card override */
+  .sect h3 { font-family: var(--display); font-size: 22px; }
+
+  /* Stats row */
+  .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 0; }
+  .stat-tile { background: var(--bg-elev); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .stat-tile .lbl { font-size: 11px; color: var(--ink-3); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
+  .stat-tile .num { font-family: var(--display); font-size: 32px; line-height: 1; margin-bottom: 4px; }
+  .stat-tile .delta { font-size: 11px; color: var(--ink-3); font-family: var(--mono); }
+  .stat-tile.warn .num { color: var(--vc-fuchsia); }
+  .stat-tile.ok .num { color: #4a7a1c; }
+
+  /* Tabs */
+  .ptabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); }
+  .ptabs button {
+    background: none; border: none; padding: 12px 20px;
+    font-family: var(--sans); font-size: 13px; font-weight: 500;
+    color: var(--ink-3); cursor: pointer; border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .ptabs button.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+  .tab-pane { display: none; padding: 18px 0 0; }
+  .tab-pane.active { display: block; }
+
+  /* Timeline */
+  .ptl { position: relative; padding: 4px 0 4px 28px; }
+  .ptl::before { content: ''; position: absolute; left: 8px; top: 14px; bottom: 14px; width: 2px; background: var(--line); }
+  .ptl-item { position: relative; padding: 14px 18px; background: var(--bg-elev); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; cursor: pointer; transition: border-color 120ms; }
+  .ptl-item:hover { border-color: var(--secondary); }
+  .ptl-item::before { content: ''; position: absolute; left: -25px; top: 18px; width: 14px; height: 14px; border-radius: 999px; background: var(--bg); border: 3px solid var(--primary); }
+  .ptl-item.t-arrest::before { border-color: var(--vc-fuchsia); }
+  .ptl-item.t-citation::before { border-color: var(--vc-green); }
+  .ptl-item.t-flock::before { border-color: var(--vc-sky); }
+  .ptl-item.t-evidence::before { border-color: var(--warning); }
+  .ptl-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; flex-wrap: wrap; }
+  .ptl-when { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+  .ptl-label { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; padding: 2px 8px; border-radius: 4px; }
+  .ptl-title { font-weight: 600; font-size: 15px; }
+  .ptl-body { font-size: 13px; color: var(--ink-2); margin-top: 6px; line-height: 1.55; }
+  .ptl-meta { display: flex; gap: 14px; margin-top: 8px; font-size: 11.5px; color: var(--ink-3); flex-wrap: wrap; }
+
+  /* Associates */
+  .assoc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .assoc-card { padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-elev); cursor: pointer; transition: border-color 120ms; }
+  .assoc-card:hover { border-color: var(--secondary); }
+  .assoc-card .top { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+  .assoc-avatar { width: 36px; height: 36px; border-radius: 999px; background: var(--bg-sunken); display: grid; place-items: center; font-weight: 700; font-size: 12px; color: var(--ink-2); }
+  .assoc-card .nm { font-weight: 600; font-size: 13.5px; }
+  .assoc-card .sub { font-size: 11px; color: var(--ink-3); }
+  .assoc-card .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .assoc-card .strength { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 11px; color: var(--ink-3); }
+  .assoc-card .bar { flex: 1; height: 4px; background: var(--bg-sunken); border-radius: 2px; overflow: hidden; }
+  .assoc-card .bar-fill { height: 100%; background: var(--vc-fuchsia); }
+
+  /* Vehicles list */
+  .veh-row { display: grid; grid-template-columns: 60px 1fr auto; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .veh-row:last-child { border-bottom: none; }
+  .veh-row:hover { background: var(--bg-sunken); }
+  .veh-plate { background: #fff; color: #000; font-family: var(--mono); font-weight: 700; padding: 6px; border-radius: 4px; text-align: center; font-size: 13px; border: 2px solid var(--ink); }
+  [data-theme="dark"] .veh-plate { background: #2c2d4f; color: #fff; border-color: rgba(255,255,255,0.4); }
+
+  /* Map */
+  .pmap { height: 260px; border-radius: 10px; overflow: hidden; }
+
+  /* Risk gauge */
+  .risk-card { padding: 18px; }
+  .risk-gauge { position: relative; width: 100%; height: 8px; background: var(--bg-sunken); border-radius: 999px; margin: 12px 0 8px; overflow: hidden; }
+  .risk-gauge-fill { height: 100%; background: linear-gradient(90deg, var(--vc-green) 0%, var(--warning) 50%, var(--vc-fuchsia) 100%); border-radius: 999px; }
+  .risk-marker { position: absolute; top: -3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid var(--vc-fuchsia); transform: translateX(-50%); }
+  .risk-factors { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+  .risk-factor { display: flex; gap: 10px; align-items: center; font-size: 12px; padding: 6px 0; }
+  .risk-factor .icn { width: 20px; height: 20px; border-radius: 50%; background: var(--bg-sunken); display: grid; place-items: center; font-size: 10px; flex-shrink: 0; }
+  .risk-factor.pos .icn { background: color-mix(in oklab, var(--vc-green) 30%, transparent); color: #4a7a1c; }
+  .risk-factor.neg .icn { background: color-mix(in oklab, var(--vc-fuchsia) 18%, transparent); color: var(--vc-fuchsia); }
+
+  /* Quick links */
+  .quick-link { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 6px; cursor: pointer; font-size: 12.5px; text-decoration: none; color: var(--ink); }
+  .quick-link:hover { background: var(--bg-sunken); }
+  .quick-link .ql-ico { width: 28px; height: 28px; border-radius: 6px; background: var(--bg-sunken); display: grid; place-items: center; font-size: 12px; flex-shrink: 0; }
+
+  @media (max-width: 1100px) {
+    .person-grid { grid-template-columns: 1fr; }
+    .person-rail { position: static; }
+    .person-hero { grid-template-columns: 100px 1fr; }
+    .person-mug { width: 100px; height: 130px; }
+    .person-actions { grid-column: 1/-1; flex-direction: row; flex-wrap: wrap; }
+    .stats-row { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div id="appbar-mount"></div>
+
+<div class="person-shell">
+  <div class="breadcrumb">
+    <a href="index.html">Home</a> <span class="sep">›</span>
+    <a href="analyst.html">Analyst Workspace</a> <span class="sep">›</span>
+    <span>Person Dossier</span>
+  </div>
+
+  <div id="alert-banner-mount"></div>
+
+  <div class="person-hero">
+    <div class="person-mug">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>
+    </div>
+    <div>
+      <div class="person-meta-eyebrow" id="p-eyebrow">Subject · MARK43-PERSON-—</div>
+      <h2 class="person-name" id="p-name">—</h2>
+      <div class="person-aliases" id="p-aliases">—</div>
+      <div class="person-stats" id="p-stats"></div>
+      <div class="person-quick-meta" id="p-quickmeta"></div>
+    </div>
+    <div class="person-actions">
+      <button class="primary">⚠ File new report</button>
+      <button>📞 Run wants &amp; warrants</button>
+      <button>🪪 Run DMV check</button>
+      <button>📍 Pin to map</button>
+      <button>📌 Add to BOLO</button>
+      <button>📤 Export dossier (PDF)</button>
+    </div>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-tile warn"><div class="lbl">Total arrests</div><div class="num" id="s-arrests">—</div><div class="delta">↑ 1 in last 30 days</div></div>
+    <div class="stat-tile"><div class="lbl">Citations</div><div class="num" id="s-cites">—</div><div class="delta">2 unpaid · $1,840 due</div></div>
+    <div class="stat-tile"><div class="lbl">FLOCK encounters</div><div class="num" id="s-flock">—</div><div class="delta">3 hotlist hits</div></div>
+    <div class="stat-tile"><div class="lbl">Bodycam clips</div><div class="num" id="s-evid">—</div><div class="delta">All chain-of-custody verified</div></div>
+  </div>
+
+  <div class="person-grid">
+    <div class="person-main">
+      <div class="card">
+        <div class="card-head" style="border-bottom:1px solid var(--line); padding-bottom:0;">
+          <div class="ptabs" style="margin-bottom:-1px;">
+            <button class="active" data-tab="timeline">Activity timeline</button>
+            <button data-tab="associates">Associates</button>
+            <button data-tab="vehicles">Vehicles</button>
+            <button data-tab="locations">Locations</button>
+            <button data-tab="evidence">Evidence</button>
+          </div>
+          <div style="margin-left:auto; display:flex; gap:6px;">
+            <button class="btn btn-sm">⤴ Export</button>
+          </div>
+        </div>
+        <div class="card-pad">
+          <div class="tab-pane active" id="pane-timeline">
+            <div class="ptl" id="ptl"></div>
+          </div>
+          <div class="tab-pane" id="pane-associates">
+            <div class="assoc-grid" id="assoc"></div>
+          </div>
+          <div class="tab-pane" id="pane-vehicles">
+            <div id="vehicles"></div>
+          </div>
+          <div class="tab-pane" id="pane-locations">
+            <div id="locations"></div>
+          </div>
+          <div class="tab-pane" id="pane-evidence">
+            <div id="evidence"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="person-rail">
+      <div class="card risk-card">
+        <h3 style="margin:0 0 4px; font-size:13px; letter-spacing:0.1em; text-transform:uppercase; color:var(--ink-3);">Risk assessment</h3>
+        <div style="font-family:var(--display); font-size:34px; line-height:1; margin-top:8px;" id="risk-score">—</div>
+        <div style="font-size:12px; color:var(--ink-3);" id="risk-label">—</div>
+        <div class="risk-gauge"><div class="risk-gauge-fill"></div><div class="risk-marker" id="risk-marker" style="left:50%;"></div></div>
+        <div style="display:flex; justify-content:space-between; font-size:10px; color:var(--ink-3); font-family:var(--mono);"><span>LOW</span><span>MED</span><span>HIGH</span></div>
+        <div class="risk-factors" id="risk-factors"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Last known locations</h3></div>
+        <div id="pmap" class="pmap"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Quick links</h3></div>
+        <div class="card-pad" style="padding-top:6px;">
+          <a class="quick-link" href="analyst.html"><div class="ql-ico">🔗</div><div><div style="font-weight:600;">View in graph explorer</div><div style="color:var(--ink-3); font-size:11px;">See all relationships</div></div></a>
+          <div class="quick-link" onclick="alert('Open in Mark43')"><div class="ql-ico">📋</div><div><div style="font-weight:600;">Open in Mark43 RMS</div><div style="color:var(--ink-3); font-size:11px;">Full record management</div></div></div>
+          <div class="quick-link" onclick="alert('Open in Crossroads')"><div class="ql-ico">🚗</div><div><div style="font-weight:600;">Open in Crossroads</div><div style="color:var(--ink-3); font-size:11px;">Citation system</div></div></div>
+          <div class="quick-link" onclick="alert('Open in Evidence.com')"><div class="ql-ico">📹</div><div><div style="font-weight:600;">Open in Evidence.com</div><div style="color:var(--ink-3); font-size:11px;">Bodycam library</div></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Notes &amp; flags</h3><span class="badge" style="margin-left:auto;">3 internal</span></div>
+        <div class="card-pad" style="padding-top:8px; font-size:12.5px;">
+          <div style="padding:8px 0; border-bottom:1px solid var(--line);">
+            <div style="font-size:11px; color:var(--ink-3); font-family:var(--mono);">Apr 28 · Sgt. Park</div>
+            <div>Subject cooperative on last contact. No indication of weapon.</div>
+          </div>
+          <div style="padding:8px 0; border-bottom:1px solid var(--line);">
+            <div style="font-size:11px; color:var(--ink-3); font-family:var(--mono);">Mar 15 · Det. Yoo</div>
+            <div>Possible association w/ Eastside vehicle thefts — pending CI corroboration.</div>
+          </div>
+          <div style="padding:8px 0;">
+            <div style="font-size:11px; color:var(--ink-3); font-family:var(--mono);">Feb 02 · Ofc. Reyes</div>
+            <div>Probation search clause active. Confirm w/ PO before contact.</div>
+          </div>
+          <button class="btn btn-sm" style="margin-top:8px; width:100%;">+ Add note</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script src="shared/mock-data.js"></script>
+<script src="shared/appbar.js"></script>
+<script src="shared/entity-detail.js"></script>
+<script>
+document.getElementById('appbar-mount').innerHTML = CPDChrome.renderAppbar('analyst');
+CPDChrome.startClock();
+
+const params = new URLSearchParams(location.search);
+const personId = parseInt(params.get('id') || '101');
+const data = CPD.person360(personId);
+const p = data.person;
+
+// Header
+document.getElementById('p-eyebrow').textContent = `Subject · MARK43-PERSON-${String(p.id).padStart(6,'0')} · synced 2m ago`;
+document.getElementById('p-name').textContent = `${p.first_name} ${p.last_name}`;
+document.getElementById('p-aliases').textContent = `aka ${(p.aliases || []).join(' · ') || 'none on record'}`;
+
+const arrestCount = data.timeline.filter(t => t.event_type === 'arrest').length;
+const citeCount = data.timeline.filter(t => t.event_type === 'citation').length;
+const flockCount = data.timeline.filter(t => t.event_type === 'flock_scan').length;
+const evidCount = data.timeline.filter(t => t.event_type === 'evidence_video').length;
+
+document.getElementById('p-stats').innerHTML = `
+  <div><strong>${arrestCount}</strong>Arrests</div>
+  <div><strong>${citeCount}</strong>Citations</div>
+  <div><strong>${flockCount}</strong>FLOCK reads</div>
+  <div><strong>${evidCount}</strong>Bodycam clips</div>
+  <div><strong>${data.timeline.length}</strong>Total contacts</div>
+  <div><strong>${(p.warrants||[]).length}</strong>Active warrants</div>
+`;
+document.getElementById('p-quickmeta').innerHTML = `
+  <div><span>DOB</span>${new Date(p.dob).toLocaleDateString()} <span style="opacity:0.5; margin-left:4px;">(age ${CPD.fmtAge(p.dob)})</span></div>
+  <div><span>Sex</span>${p.sex || 'M'}</div>
+  <div><span>Address</span>${p.address}</div>
+  <div><span>Phone</span>${p.phone || '(925) 555-0184'}</div>
+  <div><span>Threat level</span>Level ${p.threat_level}</div>
+`;
+document.getElementById('s-arrests').textContent = arrestCount;
+document.getElementById('s-cites').textContent = citeCount;
+document.getElementById('s-flock').textContent = flockCount;
+document.getElementById('s-evid').textContent = evidCount;
+
+// Alert banner if active warrant
+if ((p.warrants || []).length > 0) {
+  document.getElementById('alert-banner-mount').innerHTML = `
+    <div class="alert-banner">
+      <div class="alert-icon">!</div>
+      <div style="flex:1;"><strong>ACTIVE WARRANT — ${(p.warrants[0])}</strong> · Issued 04/12/26 by Hon. R. Mendez · Bail $25,000 · Subject considered eligible for arrest on contact.</div>
+      <button style="background:rgba(255,255,255,0.2); border:1px solid rgba(255,255,255,0.3); color:#fff; padding:8px 14px; border-radius:6px; cursor:pointer; font-size:12px;">View warrant</button>
+    </div>`;
+}
+
+// Timeline
+const tl = document.getElementById('ptl');
+const labelMap = {
+  arrest: { label: 'Mark43 · Arrest', cls: 't-arrest', bg: 'var(--vc-fuchsia)', color: '#fff' },
+  citation: { label: 'Crossroads · Citation', cls: 't-citation', bg: 'color-mix(in oklab, var(--vc-green) 35%, transparent)', color: '#4a7a1c' },
+  flock_scan: { label: 'FLOCK · Read', cls: 't-flock', bg: 'color-mix(in oklab, var(--vc-sky) 28%, transparent)', color: 'var(--vc-sky-deep)' },
+  evidence_video: { label: 'Evidence.com · Bodycam', cls: 't-evidence', bg: 'color-mix(in oklab, var(--warning) 28%, transparent)', color: 'var(--warning)' }
+};
+data.timeline.forEach(ev => {
+  const m = labelMap[ev.event_type];
+  let title = '', body = '', meta = '', onClick = '';
+  if (ev.event_type === 'arrest') {
+    const offMap = { '23152 VC':'Driving Under the Influence', '245 PC':'Assault w/ Deadly Weapon', '459 PC':'Burglary', '11350 HS':'Possession – Controlled Substance', '10-50':'Wanted Person', '10-43':'Warrant Service' };
+    title = `${ev.offense_code} · ${offMap[ev.offense_code] || 'Booking'}`;
+    body = ev.narrative;
+    meta = `<span>👮 Ofc. ${ev.officer.last_name} · ${ev.officer.badge_number}</span><span>📁 BK-${ev.id}</span><span>📍 ${ev.location || 'Concord, CA'}</span>`;
+    onClick = `CPDDetail.showArrest(${ev.id})`;
+  } else if (ev.event_type === 'citation') {
+    title = `${ev.violation_type}`;
+    body = `Citation issued at ${ev.location}. ${ev.fine ? 'Fine: $' + ev.fine + '.' : ''}`;
+    meta = `<span>👮 Ofc. ${ev.officer.last_name}</span><span>🚗 ${ev.vehicle.license_plate} · ${ev.vehicle.make} ${ev.vehicle.model}</span><span>📁 CR-${ev.id}</span>`;
+    onClick = `CPDDetail.showCitation(${ev.id})`;
+  } else if (ev.event_type === 'flock_scan') {
+    title = `Plate ${ev.vehicle?.license_plate || 'unknown'} · ${ev.camera}`;
+    body = ev.hit_type === 'none' ? 'Routine read · no hotlist match.' : `<strong>Hotlist hit:</strong> ${ev.hit_type.replace(/_/g, ' ')} — auto-alert dispatched to nearest unit.`;
+    meta = `<span>📡 ${ev.lat?.toFixed(4)}, ${ev.lng?.toFixed(4)}</span><span>📁 SCAN-${ev.id}</span>`;
+    onClick = `CPDDetail.showFlockScan(${ev.id})`;
+  } else if (ev.event_type === 'evidence_video') {
+    title = `Bodycam clip · ${Math.floor(ev.duration_seconds/60)}m ${ev.duration_seconds%60}s`;
+    body = `Linked to arrest BK-${ev.arrest_id}. Chain of custody verified · uploaded automatically.`;
+    meta = `<span>👮 Ofc. ${ev.officer.last_name}</span><span>🎬 EV-${ev.id}</span>`;
+    onClick = `CPDDetail.showEvidence(${ev.id})`;
+  }
+  tl.innerHTML += `
+    <div class="ptl-item ${m.cls}" onclick="${onClick}">
+      <div class="ptl-head">
+        <span class="ptl-when">${CPD.fmtDate(ev.timestamp)} · ${CPD.fmtTime(ev.timestamp)}</span>
+        <span class="ptl-label" style="background:${m.bg}; color:${m.color};">${m.label}</span>
+      </div>
+      <div class="ptl-title">${title}</div>
+      <div class="ptl-body">${body}</div>
+      <div class="ptl-meta">${meta}</div>
+    </div>`;
+});
+
+// Associates
+const assoc = CPD.persons.filter(x => x.id !== personId).slice(0, 8);
+document.getElementById('assoc').innerHTML = assoc.map((a, i) => {
+  const strength = 95 - i * 8;
+  const tags = (a.warrants || []).length ? '<span class="badge badge-danger">⚠ warrant</span>' : '';
+  return `
+    <div class="assoc-card" onclick="window.location.href='person.html?id=${a.id}'">
+      <div class="top">
+        <div class="assoc-avatar">${a.first_name[0]}${a.last_name[0]}</div>
+        <div style="flex:1;">
+          <div class="nm">${a.first_name} ${a.last_name}</div>
+          <div class="sub">DOB ${new Date(a.dob).toLocaleDateString()} · age ${CPD.fmtAge(a.dob)}</div>
+        </div>
+      </div>
+      <div class="tags">
+        ${tags}
+        <span class="badge">${i % 3 === 0 ? 'Co-arrestee' : i % 3 === 1 ? 'Vehicle co-occupant' : 'FLOCK proximity'}</span>
+      </div>
+      <div class="strength">
+        <span>Link strength</span>
+        <div class="bar"><div class="bar-fill" style="width:${strength}%;"></div></div>
+        <span style="font-family:var(--mono);">${strength}%</span>
+      </div>
+    </div>`;
+}).join('');
+
+// Vehicles
+const vehList = [...new Set(data.timeline.filter(e => e.vehicle).map(e => e.vehicle.id))]
+  .map(vid => CPD.vehicles.find(v => v.id === vid)).filter(Boolean);
+document.getElementById('vehicles').innerHTML = vehList.length ? vehList.map(v => {
+  const scans = CPD.flockScans.filter(s => s.vehicle_id === v.id).length;
+  return `
+    <div class="veh-row" onclick="CPDDetail.showVehicle(${v.id})">
+      <div class="veh-plate">${v.license_plate}</div>
+      <div>
+        <div style="font-weight:600;">${v.year} ${v.make} ${v.model}</div>
+        <div style="font-size:11.5px; color:var(--ink-3);">${v.color} · ${scans} FLOCK scans · last seen 2h ago</div>
+      </div>
+      <span style="font-size:11px; color:var(--ink-3); font-family:var(--mono);">→</span>
+    </div>`;
+}).join('') : '<div style="color:var(--ink-3); font-size:13px; padding:12px 0;">No vehicles on record.</div>';
+
+// Locations (synthesized from FLOCK scans + citations)
+const locs = data.timeline.filter(e => e.location).slice(0, 8);
+document.getElementById('locations').innerHTML = locs.length ? locs.map(e => `
+  <div class="veh-row">
+    <div style="width:60px; height:60px; border-radius:8px; background:var(--bg-sunken); display:grid; place-items:center; color:var(--ink-3); font-size:18px;">📍</div>
+    <div>
+      <div style="font-weight:600;">${e.location}</div>
+      <div style="font-size:11.5px; color:var(--ink-3);">${CPD.fmtDate(e.timestamp)} · ${e.event_type.replace('_',' ')}</div>
+    </div>
+    <span style="font-size:11px; color:var(--ink-3); font-family:var(--mono);">→</span>
+  </div>`).join('') : '<div style="color:var(--ink-3); font-size:13px;">No geocoded contacts.</div>';
+
+// Evidence
+const evList = data.timeline.filter(e => e.event_type === 'evidence_video');
+document.getElementById('evidence').innerHTML = evList.length ? `
+  <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:12px;">
+    ${evList.map(e => `
+      <div class="ev-card" style="background:var(--bg-elev); border:1px solid var(--line); border-radius:8px; overflow:hidden; cursor:pointer;" onclick="CPDDetail.showEvidence(${e.id})">
+        <div style="aspect-ratio:16/9; background:linear-gradient(135deg, #1a1a4f 0%, #0a0a24 100%); position:relative; display:grid; place-items:center;">
+          <div style="width:42px; height:42px; border-radius:999px; background:rgba(255,255,255,0.15); border:1px solid rgba(255,255,255,0.3); display:grid; place-items:center;"><div style="width:0; height:0; border-left:12px solid #fff; border-top:8px solid transparent; border-bottom:8px solid transparent; margin-left:3px;"></div></div>
+          <span style="position:absolute; bottom:8px; right:10px; font-family:var(--mono); font-size:10px; color:rgba(255,255,255,0.85); background:rgba(0,0,0,0.6); padding:2px 6px; border-radius:3px;">${Math.floor(e.duration_seconds/60)}:${String(e.duration_seconds%60).padStart(2,'0')}</span>
+        </div>
+        <div style="padding:10px 12px; font-size:12px;">
+          <div style="font-family:var(--mono); color:var(--ink-3); font-size:10px;">EV-${e.id} · BK-${e.arrest_id}</div>
+          <div style="font-weight:600;">Ofc. ${e.officer.last_name}</div>
+          <div style="color:var(--ink-3); font-size:11px;">${CPD.fmtDate(e.timestamp).split(',')[0]}</div>
+        </div>
+      </div>`).join('')}
+  </div>` : '<div style="color:var(--ink-3); font-size:13px;">No video evidence linked.</div>';
+
+// Risk score
+const riskScore = Math.min(95, 30 + arrestCount * 8 + (p.warrants||[]).length * 20 + p.threat_level * 10);
+document.getElementById('risk-score').textContent = riskScore;
+document.getElementById('risk-label').textContent = riskScore > 70 ? 'High — proceed with caution' : riskScore > 45 ? 'Elevated — assess on contact' : 'Standard';
+document.getElementById('risk-marker').style.left = riskScore + '%';
+const factors = [
+  ((p.warrants||[]).length > 0) && { txt: `Active warrant on file`, pos: false },
+  (arrestCount > 0) && { txt: `${arrestCount} prior arrests`, pos: false },
+  (p.threat_level >= 2) && { txt: `Documented threat level ${p.threat_level}`, pos: false },
+  { txt: 'Probation search clause active', pos: false },
+  { txt: 'No prior assault on officer', pos: true },
+  { txt: 'Compliant on last 3 contacts', pos: true }
+].filter(Boolean);
+document.getElementById('risk-factors').innerHTML = factors.map(f => `
+  <div class="risk-factor ${f.pos ? 'pos' : 'neg'}"><span class="icn">${f.pos ? '✓' : '!'}</span>${f.txt}</div>
+`).join('');
+
+// Tabs
+document.querySelectorAll('.ptabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.ptabs button').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    document.getElementById('pane-' + b.dataset.tab).classList.add('active');
+  });
+});
+</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+  const m = L.map('pmap', { zoomControl: true, attributionControl: false }).setView([CPD.concordCenter.lat, CPD.concordCenter.lng], 13);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png').addTo(m);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png', { opacity: 0.7 }).addTo(m);
+  data.timeline.filter(e => e.event_type === 'flock_scan').forEach(e => {
+    const color = e.hit_type === 'warrant' ? '#c1185a' : e.hit_type === 'stolen' ? '#e6007e' : '#4cb4e7';
+    L.circleMarker([e.lat, e.lng], { radius: 7, color, fillColor: color, fillOpacity: 0.6, weight: 2 })
+      .bindTooltip(`${e.camera}<br>${CPD.fmtDate(e.timestamp)}`, { direction: 'top' })
+      .addTo(m);
+  });
+  L.marker([CPD.concordCenter.lat - 0.005, CPD.concordCenter.lng + 0.002], {
+    icon: L.divIcon({ className: '', html: '<div style="width:14px;height:14px;border-radius:50%;background:#1a1a4f;border:3px solid #fff;box-shadow:0 0 0 2px #1a1a4f"></div>' })
+  }).bindTooltip('Subject residence').addTo(m);
+</script>
+<script src="shared/tweaks-host.js"></script>
+</body>
+</html>
