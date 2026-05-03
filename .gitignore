@@ -3,3 +3,5 @@ __pycache__/
 *.sqlite3
 *.db
 concord_pd_dummy_data.db
+.worktrees/
+*:Zone.Identifier
